@@ -84,6 +84,8 @@ function createSeedData() {
             prompt: "ما الكلمة المفتاحية لتعريف متغير ثابت في JavaScript؟",
             choices: ["let", "const", "var", "static"],
             correctAnswer: "const",
+            correctMessage: "",
+            wrongExplanation: "تُستخدم const لتعريف متغير لا تتغير قيمته.",
             explanation: "تُستخدم const لتعريف متغير لا تتغير قيمته.",
           },
           {
@@ -92,6 +94,8 @@ function createSeedData() {
             prompt: "الدالة console.log() تُستخدم لطباعة المخرجات في الطرفية.",
             choices: ["صح", "خطأ"],
             correctAnswer: "صح",
+            correctMessage: "",
+            wrongExplanation: "نعم، console.log() تطبع القيم في وحدة التحكم.",
             explanation: "نعم، console.log() تطبع القيم في وحدة التحكم.",
           },
         ],
@@ -109,6 +113,8 @@ function createSeedData() {
             prompt: "أي جملة تُستخدم لاتخاذ قرار شرطي في البرمجة؟",
             choices: ["for", "if", "while", "return"],
             correctAnswer: "if",
+            correctMessage: "",
+            wrongExplanation: "جملة if تتحقق من شرط وتنفذ الكود إذا كان صحيحًا.",
             explanation: "جملة if تتحقق من شرط وتنفذ الكود إذا كان صحيحًا.",
           },
         ],
@@ -136,7 +142,14 @@ function loadDb() {
     fs.writeFileSync(DB_PATH, JSON.stringify(seed, null, 2), "utf8");
     return seed;
   }
-  return JSON.parse(fs.readFileSync(DB_PATH, "utf8"));
+  const db = JSON.parse(fs.readFileSync(DB_PATH, "utf8"));
+  for (const lesson of db.lessons || []) {
+    for (const exercise of lesson.exercises || []) {
+      exercise.correctMessage = exercise.correctMessage || "";
+      exercise.wrongExplanation = exercise.wrongExplanation ?? exercise.explanation ?? "";
+    }
+  }
+  return db;
 }
 
 function saveDb(db) {

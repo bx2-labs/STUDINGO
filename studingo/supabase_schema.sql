@@ -18,6 +18,7 @@ create table if not exists public.profiles (
   daily_challenges_done integer not null default 0 check (daily_challenges_done >= 0),
   last_active_date date not null default current_date,
   avatar text,
+  name_changed_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -26,6 +27,25 @@ alter table public.profiles add column if not exists avatar text;
 alter table public.profiles add column if not exists diamonds integer not null default 50;
 alter table public.profiles add column if not exists daily_challenges_done integer not null default 0;
 alter table public.profiles add column if not exists last_active_date date not null default current_date;
+alter table public.profiles add column if not exists name_changed_at timestamptz;
+
+create table if not exists public.admin_emails (
+  email text primary key check (email = lower(btrim(email)) and email <> ''),
+  created_at timestamptz not null default now()
+);
+alter table public.admin_emails enable row level security;
+revoke all on public.admin_emails from public, anon, authenticated;
+
+insert into public.admin_emails (email)
+values ('univtam11info@gmail.com')
+on conflict (email) do nothing;
+
+insert into public.admin_emails (email)
+select lower(u.email)
+from auth.users u
+join public.profiles p on p.id = u.id
+where p.role = 'admin' and u.email_confirmed_at is not null
+on conflict (email) do nothing;
 
 create table if not exists public.subjects (
   id text primary key,
@@ -66,9 +86,19 @@ create table if not exists public.exercises (
   choices jsonb not null default '[]'::jsonb,
   correct_answer text not null,
   explanation text not null default '',
+  correct_message text not null default '',
+  wrong_explanation text not null default '',
   sort_order integer not null default 0,
   created_at timestamptz not null default now()
 );
+
+alter table public.exercises
+  add column if not exists correct_message text not null default '',
+  add column if not exists wrong_explanation text not null default '';
+
+update public.exercises
+set wrong_explanation = explanation
+where wrong_explanation = '' and explanation <> '';
 
 create table if not exists public.user_progress (
   id uuid primary key default gen_random_uuid(),
@@ -111,7 +141,7 @@ alter table public.popup_reads
   foreign key (popup_id) references public.popups(id) on delete cascade;
 
 create or replace view public.leaderboard_profiles as
-select id, name, selected_subject_ids, streak, xp
+select id, name, selected_subject_ids, streak, xp, avatar
 from public.profiles;
 
 create or replace view public.exercise_questions as
@@ -158,7 +188,11 @@ declare
   is_verified_admin boolean;
 begin
   is_verified_admin :=
-    lower(coalesce(new.email, '')) = 'univtam11info@gmail.com'
+    exists (
+      select 1
+      from public.admin_emails
+      where email = lower(coalesce(new.email, ''))
+    )
     and new.email_confirmed_at is not null;
 
   insert into public.profiles (id, name, email, role, provider)
@@ -184,13 +218,14 @@ create trigger on_auth_user_profile_created
 after insert or update of email, email_confirmed_at on auth.users
 for each row execute function public.handle_auth_user_profile();
 
--- Promote the requested admin only when the matching Supabase account is verified.
+-- Promote allowlisted accounts that were already registered and verified.
 update public.profiles p
 set role = 'admin'
 from auth.users u
 where p.id = u.id
-  and lower(p.email) = 'univtam11info@gmail.com'
-  and u.email_confirmed_at is not null;
+  and exists (select 1 from public.admin_emails a where a.email = lower(p.email))
+  and u.email_confirmed_at is not null
+  and p.role <> 'admin';
 
 create or replace function public.is_admin()
 returns boolean
@@ -206,6 +241,52 @@ as $$
   );
 $$;
 
+create or replace function public.studingo_update_profile_name(p_name text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, auth, pg_temp
+as $$
+declare
+  v_current_name text;
+  v_name text;
+  v_name_changed_at timestamptz;
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication required';
+  end if;
+  if p_name is null or char_length(btrim(p_name)) not between 2 and 60 then
+    raise exception 'Name must contain between 2 and 60 characters';
+  end if;
+
+  select name, name_changed_at into v_current_name, v_name_changed_at
+  from public.profiles
+  where id = auth.uid()
+  for update;
+  if not found then
+    raise exception 'Profile not found';
+  end if;
+  if btrim(p_name) = v_current_name then
+    raise exception 'New name must be different from the current name';
+  end if;
+  if v_name_changed_at is not null and v_name_changed_at > now() - interval '720 hours' then
+    raise exception 'Name can only be changed once every 30 days';
+  end if;
+
+  update public.profiles
+  set name = btrim(p_name),
+      name_changed_at = now()
+  where id = auth.uid()
+  returning name, name_changed_at into v_name, v_name_changed_at;
+
+  return jsonb_build_object(
+    'name', v_name,
+    'name_changed_at', v_name_changed_at,
+    'next_name_change_at', v_name_changed_at + interval '720 hours'
+  );
+end;
+$$;
+
 create or replace function public.studingo_check_answer(p_lesson_id text, p_exercise_id text, p_answer text)
 returns jsonb
 language plpgsql
@@ -214,7 +295,12 @@ set search_path = public, auth, pg_temp
 as $$
 declare
   v_correct_answer text;
+  v_submitted_answer text;
+  v_choices jsonb;
+  v_correct_message text;
+  v_wrong_explanation text;
   v_explanation text;
+  v_choice_index integer;
   v_is_correct boolean;
   v_xp integer;
   v_hearts integer;
@@ -250,8 +336,8 @@ begin
     raise exception 'Daily challenge limit reached';
   end if;
 
-  select e.correct_answer, e.explanation
-  into v_correct_answer, v_explanation
+  select e.correct_answer, e.choices, e.correct_message, e.wrong_explanation, e.explanation
+  into v_correct_answer, v_choices, v_correct_message, v_wrong_explanation, v_explanation
   from public.exercises e
   join public.lessons l on l.id = e.lesson_id
   join public.units u on u.id = l.unit_id
@@ -263,7 +349,38 @@ begin
     raise exception 'Exercise not found';
   end if;
 
-  v_is_correct := lower(trim(coalesce(p_answer, ''))) = lower(trim(v_correct_answer));
+  v_choice_index := null;
+  if btrim(v_correct_answer) ~ '^[0-9]{1,6}$' then
+    v_choice_index := btrim(v_correct_answer)::integer;
+  elsif btrim(v_correct_answer) in ('أ', 'ب', 'ج', 'د') then
+    v_choice_index := case btrim(v_correct_answer)
+      when 'أ' then 0
+      when 'ب' then 1
+      when 'ج' then 2
+      when 'د' then 3
+    end;
+  end if;
+  if v_choice_index between 0 and jsonb_array_length(coalesce(v_choices, '[]'::jsonb)) - 1 then
+    v_correct_answer := v_choices ->> v_choice_index;
+  end if;
+
+  v_submitted_answer := coalesce(p_answer, '');
+  v_choice_index := null;
+  if btrim(v_submitted_answer) ~ '^[0-9]{1,6}$' then
+    v_choice_index := btrim(v_submitted_answer)::integer;
+  elsif btrim(v_submitted_answer) in ('أ', 'ب', 'ج', 'د') then
+    v_choice_index := case btrim(v_submitted_answer)
+      when 'أ' then 0
+      when 'ب' then 1
+      when 'ج' then 2
+      when 'د' then 3
+    end;
+  end if;
+  if v_choice_index between 0 and jsonb_array_length(coalesce(v_choices, '[]'::jsonb)) - 1 then
+    v_submitted_answer := v_choices ->> v_choice_index;
+  end if;
+
+  v_is_correct := lower(trim(v_submitted_answer)) = lower(trim(v_correct_answer));
   update public.profiles
   set xp = xp + case when v_is_correct then 10 else 0 end,
       hearts = greatest(0, hearts - case when v_is_correct then 0 else 1 end)
@@ -286,7 +403,9 @@ begin
   return jsonb_build_object(
     'is_correct', v_is_correct,
     'correct_answer', v_correct_answer,
-    'explanation', coalesce(v_explanation, ''),
+    'correct_message', coalesce(v_correct_message, ''),
+    'wrong_explanation', coalesce(nullif(v_wrong_explanation, ''), v_explanation, ''),
+    'explanation', coalesce(nullif(v_wrong_explanation, ''), v_explanation, ''),
     'xp', v_xp,
     'hearts', v_hearts,
     'attempt', v_attempt
@@ -439,11 +558,13 @@ revoke all on function public.handle_auth_user_profile() from public, anon, auth
 revoke all on function public.set_updated_at() from public, anon, authenticated;
 revoke all on function public.is_admin() from public, anon;
 revoke all on function public.studingo_check_answer(text, text, text) from public, anon;
+revoke all on function public.studingo_update_profile_name(text) from public, anon;
 revoke all on function public.studingo_complete_lesson(text) from public, anon;
 revoke all on function public.studingo_admin_exercises() from public, anon;
 revoke all on function public.studingo_buy_heart() from public, anon;
 grant execute on function public.is_admin() to authenticated;
 grant execute on function public.studingo_check_answer(text, text, text) to authenticated;
+grant execute on function public.studingo_update_profile_name(text) to authenticated;
 grant execute on function public.studingo_complete_lesson(text) to authenticated;
 grant execute on function public.studingo_admin_exercises() to authenticated;
 grant execute on function public.studingo_buy_heart() to authenticated;
@@ -471,7 +592,7 @@ create policy "Admins update profiles" on public.profiles
 
 -- Column grants prevent clients from changing role, XP, hearts, or admin-managed counters.
 revoke update on public.profiles from anon, authenticated;
-grant update (name, daily_goal_minutes, selected_subject_ids, avatar) on public.profiles to authenticated;
+grant update (daily_goal_minutes, selected_subject_ids, avatar) on public.profiles to authenticated;
 
 drop policy if exists "Published subjects readable" on public.subjects;
 drop policy if exists "Admins manage subjects" on public.subjects;

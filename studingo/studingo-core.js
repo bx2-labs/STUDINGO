@@ -92,13 +92,53 @@ function findLesson(state, lessonId) {
   return null;
 }
 
+function getCorrectAnswer(exercise) {
+  const choices = Array.isArray(exercise.choices) ? exercise.choices : [];
+  return getChoiceAnswer(exercise.correctIndex ?? exercise.correctAnswer, choices);
+}
+
+function getChoiceAnswer(value, choices) {
+  const answer = String(value ?? "").trim();
+  const letterIndexes = { "أ": 0, "ب": 1, "ج": 2, "د": 3 };
+  const index = /^\d+$/.test(answer) ? Number(answer) : letterIndexes[answer];
+
+  if (Number.isInteger(index) && index >= 0 && index < choices.length) {
+    return String(choices[index]).trim();
+  }
+  const matchingChoice = choices.find(
+    (choice) => String(choice).trim().toLowerCase() === answer.toLowerCase()
+  );
+  return matchingChoice === undefined ? answer : String(matchingChoice).trim();
+}
+
+function isAnswerCorrect(exercise, answer) {
+  const choices = Array.isArray(exercise.choices) ? exercise.choices : [];
+  const correctAnswer = getCorrectAnswer(exercise);
+  const normalizedSubmitted = getChoiceAnswer(answer, choices);
+  return normalizedSubmitted.toLowerCase() === correctAnswer.trim().toLowerCase();
+}
+
+function getExerciseFeedback(exercise, isCorrect, result) {
+  const correctAnswer = result && result.correct_answer !== undefined
+    ? getCorrectAnswer({ choices: exercise.choices, correctAnswer: result.correct_answer })
+    : getCorrectAnswer(exercise);
+  return {
+    text: isCorrect
+      ? result?.correct_message ?? exercise.correctMessage ?? ""
+      : `إجابة غير صحيحة. الصحيح: ${correctAnswer}`,
+    explanation: isCorrect
+      ? ""
+      : result?.wrong_explanation ?? result?.explanation ?? exercise.wrongExplanation ?? exercise.explanation ?? "",
+  };
+}
+
 function checkExerciseAnswer(state, lessonId, exerciseIndex, selectedIndex) {
   const found = findLesson(state, lessonId);
   if (!found) return null;
   const exercise = found.lesson.exercises[exerciseIndex];
   if (!exercise) return null;
 
-  const isCorrect = selectedIndex === exercise.correctIndex;
+  const isCorrect = isAnswerCorrect(exercise, selectedIndex);
   if (isCorrect) {
     state.xp += 10;
   } else {
@@ -107,7 +147,7 @@ function checkExerciseAnswer(state, lessonId, exerciseIndex, selectedIndex) {
 
   return {
     isCorrect,
-    correctAnswer: exercise.choices[exercise.correctIndex],
+    correctAnswer: getCorrectAnswer(exercise),
     hearts: state.hearts,
     xp: state.xp,
   };
@@ -134,7 +174,14 @@ if (typeof module !== "undefined" && module.exports) {
     STUDINGO_KEY,
     createInitialStudingoState,
     findLesson,
+    getCorrectAnswer,
+    isAnswerCorrect,
+    getExerciseFeedback,
     checkExerciseAnswer,
     completeLesson,
   };
+}
+
+if (typeof window !== "undefined") {
+  window.STUDINGO_CORE = { getCorrectAnswer, isAnswerCorrect, getExerciseFeedback };
 }

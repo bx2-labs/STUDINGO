@@ -39,6 +39,7 @@
       email: profile.email,
       role: profile.role,
       provider: profile.provider,
+      nameChangedAt: profile.name_changed_at,
       dailyGoalMinutes: profile.daily_goal_minutes,
       selectedSubjectIds: profile.selected_subject_ids || [],
       streak: profile.streak,
@@ -89,6 +90,7 @@
       id: row.id,
       name: row.name,
       role: "student",
+      avatar: row.avatar,
       selectedSubjectIds: row.selected_subject_ids || [],
       streak: row.streak,
       xp: row.xp,
@@ -133,7 +135,9 @@
           codeSnippet: exercise.code_snippet,
           choices: exercise.choices,
           correctAnswer: exercise.correct_answer,
-          explanation: exercise.explanation,
+          correctMessage: exercise.correct_message || "",
+          wrongExplanation: exercise.wrong_explanation ?? exercise.explanation ?? "",
+          explanation: exercise.explanation || "",
           order: exercise.sort_order,
         })),
     }));
@@ -175,7 +179,9 @@
       code_snippet: exercise.codeSnippet || "",
       choices: exercise.choices || [],
       correct_answer: exercise.correctAnswer,
-      explanation: exercise.explanation || "",
+      correct_message: exercise.correctMessage || "",
+      wrong_explanation: exercise.wrongExplanation ?? exercise.explanation ?? "",
+      explanation: exercise.wrongExplanation ?? exercise.explanation ?? "",
       sort_order: exercise.order || index,
     })));
   }
@@ -195,9 +201,13 @@
   async function persistSnapshot(previous, next) {
     const previousUser = previous.users.find((user) => user.id === currentUser.id);
     const nextUser = next.users.find((user) => user.id === currentUser.id);
-    if (JSON.stringify(previousUser) !== JSON.stringify(nextUser)) {
+    const profileSettings = (user) => ({
+      dailyGoalMinutes: user.dailyGoalMinutes,
+      selectedSubjectIds: user.selectedSubjectIds,
+      avatar: user.avatar,
+    });
+    if (JSON.stringify(profileSettings(previousUser)) !== JSON.stringify(profileSettings(nextUser))) {
       failOnError(await supabase.from("profiles").update({
-        name: nextUser.name,
         daily_goal_minutes: nextUser.dailyGoalMinutes,
         selected_subject_ids: nextUser.selectedSubjectIds,
         avatar: nextUser.avatar || null,
@@ -395,6 +405,14 @@
         </div>
       </div>
 
+      <h3>تعديل الاسم واللقب</h3>
+      <form id="profile-name-form" class="stack-form" style="max-width:420px;margin-bottom:20px;">
+        <input id="profile-name-input" class="duo-input" type="text" minlength="2" maxlength="60"
+          value="${escapeHtml(currentUser.name)}" aria-label="الاسم واللقب" required />
+        <div id="profile-name-status" class="muted" role="status"></div>
+        <button id="profile-name-save" type="submit" class="btn-duo btn-blue">حفظ الاسم</button>
+      </form>
+
       <h3>نظرة عامة</h3>
       <div class="overview-grid">
         <div class="overview-card"><strong>🔥 ${currentUser.streak}</strong><span>الشعلة اليومية</span></div>
@@ -442,6 +460,39 @@
         reader.readAsDataURL(file);
       });
     }
+
+    const nameForm = el("profile-name-form");
+    const nameChangedAt = currentUser.nameChangedAt ? Date.parse(currentUser.nameChangedAt) : null;
+    const nextNameChangeAt = nameChangedAt === null ? null : nameChangedAt + 30 * 24 * 60 * 60 * 1000;
+    const canChangeName = nextNameChangeAt === null || !Number.isFinite(nextNameChangeAt) || Date.now() >= nextNameChangeAt;
+    el("profile-name-status").textContent = canChangeName
+      ? "يمكنك تغيير الاسم الآن. بعد الحفظ، سيكون التغيير التالي متاحًا بعد 30 يومًا."
+      : `التغيير التالي متاح في ${new Date(nextNameChangeAt).toLocaleString("ar")}.`;
+    el("profile-name-input").disabled = !canChangeName;
+    el("profile-name-save").disabled = !canChangeName;
+    nameForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const name = el("profile-name-input").value.trim();
+      if (name.length < 2 || name.length > 60) {
+        return showAlert("يجب أن يتراوح الاسم واللقب بين حرفين و60 حرفًا.");
+      }
+      if (name === currentUser.name) return;
+
+      const saveButton = el("profile-name-save");
+      saveButton.disabled = true;
+      try {
+        const result = failOnError(await supabase.rpc("studingo_update_profile_name", { p_name: name }));
+        currentUser.name = result.name;
+        currentUser.nameChangedAt = result.name_changed_at;
+        remoteSnapshot = clone(db);
+        renderHeader();
+        renderProfile();
+        showAlert("تم تحديث الاسم واللقب.");
+      } catch (error) {
+        showAlert(`تعذر تحديث الاسم واللقب: ${error.message}`);
+        saveButton.disabled = false;
+      }
+    });
 
     const buyBtn = el("buy-heart-btn");
     if (buyBtn) {
@@ -716,9 +767,7 @@
     let result;
     let isCorrect;
     if (isPreviewMode) {
-      isCorrect =
-        String(currentAnswer || "").trim().toLowerCase() ===
-        String(ex.correctAnswer || "").trim().toLowerCase();
+      isCorrect = window.STUDINGO_CORE.isAnswerCorrect(ex, currentAnswer);
     } else {
       el("check-btn").disabled = true;
       try {
@@ -744,10 +793,9 @@
 
     const banner = el("feedback-banner");
     banner.className = `feedback-banner ${isCorrect ? "correct" : "wrong"}`;
-    el("feedback-text").textContent = isCorrect
-      ? "أحسنت! إجابة صحيحة (+10 XP)"
-      : `إجابة غير صحيحة. الصحيح: ${result ? result.correct_answer : ex.correctAnswer}`;
-    el("feedback-expl").textContent = result ? result.explanation || "" : ex.explanation || "";
+    const feedback = window.STUDINGO_CORE.getExerciseFeedback(ex, isCorrect, result);
+    el("feedback-text").textContent = feedback.text;
+    el("feedback-expl").textContent = feedback.explanation;
   });
 
   el("continue-btn").addEventListener("click", async () => {
@@ -833,6 +881,14 @@
             <button class="btn-outline" data-toggle-lesson="${l.id}">${l.status === "published" ? "مسودة" : "نشر"}</button>
             <button class="btn-outline" data-del-lesson="${l.id}">حذف</button>
           </div>
+          <div style="width:100%;margin-top:8px;">
+            ${l.exercises.map((exercise) => `
+              <div class="admin-item">
+                <span>${escapeHtml(exercise.prompt)}</span>
+                <button class="btn-outline" data-edit-exercise="${escapeHtml(exercise.id)}">تعديل السؤال</button>
+              </div>
+            `).join("")}
+          </div>
         </div>`
       )
       .join("");
@@ -849,6 +905,33 @@
 
     el("admin-lessons-list").querySelectorAll("[data-preview-lesson]").forEach((btn) => {
       btn.addEventListener("click", () => startLesson(btn.dataset.previewLesson, true));
+    });
+    el("admin-lessons-list").querySelectorAll("[data-edit-exercise]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const exerciseId = btn.dataset.editExercise;
+        const lesson = db.lessons.find((item) => item.exercises.some((exercise) => exercise.id === exerciseId));
+        const exercise = lesson && lesson.exercises.find((item) => item.id === exerciseId);
+        if (!exercise || !lesson) return;
+
+        el("adm-ex-id").value = exercise.id;
+        el("adm-ex-lesson").value = lesson.id;
+        el("adm-ex-type").value = exercise.type;
+        el("adm-ex-prompt").value = exercise.prompt;
+        el("adm-ex-code-lang").value = exercise.codeLang || "none";
+        el("adm-ex-code").value = exercise.codeSnippet || "";
+        el("adm-code-preview").textContent = exercise.codeSnippet || "";
+        el("admin-code-studio").classList.toggle("hidden", !exercise.codeLang || exercise.codeLang === "none");
+        el("adm-ex-answer").value = String(exercise.correctAnswer ?? "");
+        el("adm-ex-correct-message").value = exercise.correctMessage || "";
+        el("adm-ex-wrong-explanation").value = exercise.wrongExplanation ?? exercise.explanation ?? "";
+        el("adm-choices-container").innerHTML = "";
+        (exercise.choices || []).forEach((choice) => addChoiceField(choice));
+        if (!exercise.choices || exercise.choices.length === 0) resetChoiceFields();
+        el("adm-ex-cancel-edit").classList.remove("hidden");
+        el("admin-exercise-form").querySelector("h3").textContent = "تعديل السؤال";
+        el("admin-exercise-form").querySelector('button[type="submit"]').textContent = "حفظ التعديل";
+        el("admin-exercise-form").scrollIntoView({ behavior: "smooth", block: "start" });
+      });
     });
     el("admin-lessons-list").querySelectorAll("[data-toggle-lesson]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -974,11 +1057,17 @@
   function addChoiceField(value = "") {
     const row = document.createElement("div");
     row.style.cssText = "display:flex;gap:6px;align-items:center;";
-    row.innerHTML = `
-      <input class="duo-input adm-choice-input" placeholder="خيار إجابة" value="${value}" />
-      <button type="button" class="btn-outline" title="حذف الخيار">✕</button>
-    `;
-    row.querySelector("button").addEventListener("click", () => row.remove());
+    const input = document.createElement("input");
+    input.className = "duo-input adm-choice-input";
+    input.placeholder = "خيار إجابة";
+    input.value = value;
+    const removeButton = document.createElement("button");
+    removeButton.type = "button";
+    removeButton.className = "btn-outline";
+    removeButton.title = "حذف الخيار";
+    removeButton.textContent = "✕";
+    row.append(input, removeButton);
+    removeButton.addEventListener("click", () => row.remove());
     el("adm-choices-container").appendChild(row);
   }
 
@@ -988,8 +1077,23 @@
     addChoiceField();
   }
 
+  function resetExerciseForm() {
+    el("admin-exercise-form").reset();
+    el("adm-ex-id").value = "";
+    el("adm-ex-correct-message").value = "";
+    el("adm-ex-wrong-explanation").value = "";
+    el("adm-ex-code-lang").value = "none";
+    el("admin-code-studio").classList.add("hidden");
+    el("adm-code-preview").textContent = "";
+    el("adm-ex-cancel-edit").classList.add("hidden");
+    el("admin-exercise-form").querySelector("h3").textContent = "إضافة سؤال لدرس";
+    el("admin-exercise-form").querySelector('button[type="submit"]').textContent = "إضافة السؤال";
+    resetChoiceFields();
+  }
+
   el("adm-add-choice-btn").addEventListener("click", () => addChoiceField());
   resetChoiceFields();
+  el("adm-ex-cancel-edit").addEventListener("click", resetExerciseForm);
 
   el("admin-exercise-form").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -998,25 +1102,34 @@
     const choices = Array.from(document.querySelectorAll(".adm-choice-input"))
       .map((inp) => inp.value.trim())
       .filter(Boolean);
-    lesson.exercises.push({
-      id: `ex-${Date.now()}`,
+    const exerciseId = el("adm-ex-id").value;
+    const exercise = {
+      id: exerciseId || `ex-${Date.now()}`,
       type: el("adm-ex-type").value,
       prompt: el("adm-ex-prompt").value.trim(),
       codeLang: el("adm-ex-code-lang").value,
       codeSnippet: el("adm-ex-code").value,
       choices,
       correctAnswer: el("adm-ex-answer").value.trim(),
-      explanation: el("adm-ex-expl").value.trim(),
-    });
+      correctMessage: el("adm-ex-correct-message").value.trim(),
+      wrongExplanation: el("adm-ex-wrong-explanation").value.trim(),
+      explanation: el("adm-ex-wrong-explanation").value.trim(),
+    };
+    const previousLesson = exerciseId && db.lessons.find((item) =>
+      item.exercises.some((itemExercise) => itemExercise.id === exerciseId)
+    );
+    if (previousLesson) {
+      const previousIndex = previousLesson.exercises.findIndex((item) => item.id === exerciseId);
+      if (previousLesson === lesson) previousLesson.exercises.splice(previousIndex, 1, exercise);
+      else {
+        previousLesson.exercises.splice(previousIndex, 1);
+        lesson.exercises.push(exercise);
+      }
+    } else {
+      lesson.exercises.push(exercise);
+    }
     saveDb(db);
-    el("adm-ex-prompt").value = "";
-    el("adm-ex-code-lang").value = "none";
-    el("adm-ex-code").value = "";
-    el("adm-code-preview").textContent = "";
-    el("admin-code-studio").classList.add("hidden");
-    resetChoiceFields();
-    el("adm-ex-answer").value = "";
-    el("adm-ex-expl").value = "";
+    resetExerciseForm();
     loadAdminContent();
   });
 

@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createAppServer } = require("./server.js");
+const { getCorrectAnswer, getExerciseFeedback, isAnswerCorrect } = require("./studingo-core.js");
 
 let server;
 let baseUrl;
@@ -26,6 +27,44 @@ async function req(path, options = {}) {
   const data = await res.json().catch(() => ({}));
   return { status: res.status, data, headers: res.headers };
 }
+
+test("quiz answer matching accepts index, Arabic letter, and trimmed choice text", () => {
+  const choices = ["الخيار الأول", "الخيار الثاني", "الخيار الثالث", "الخيار الرابع"];
+  for (const correctAnswer of [1, "1", "ب", " الخيار الثاني "]) {
+    const exercise = { choices, correctAnswer };
+    assert.equal(getCorrectAnswer(exercise), "الخيار الثاني");
+    assert.equal(isAnswerCorrect(exercise, " الخيار الثاني "), true);
+  }
+  assert.equal(isAnswerCorrect({ choices, correctAnswer: 0 }, "الخيار الأول"), true);
+  assert.equal(isAnswerCorrect({ choices, correctAnswer: "3" }, "الخيار الرابع"), true);
+  assert.equal(isAnswerCorrect({ choices, correctAnswer: "ج" }, 2), true);
+  assert.equal(isAnswerCorrect({ choices, correctAnswer: 1 }, "الخيار الأول"), false);
+});
+
+test("quiz feedback keeps success and wrong-answer messages separate", () => {
+  const exercise = {
+    choices: ["الخيار الأول", "الخيار الثاني"],
+    correctAnswer: "ب",
+    correctMessage: "أحسنت! إجابة موفقة.",
+    wrongExplanation: "راجع الفرق بين الخيارين.",
+    explanation: "راجع الفرق بين الخيارين.",
+  };
+
+  assert.deepEqual(getExerciseFeedback(exercise, true), {
+    text: "أحسنت! إجابة موفقة.",
+    explanation: "",
+  });
+  assert.deepEqual(getExerciseFeedback(exercise, false), {
+    text: "إجابة غير صحيحة. الصحيح: الخيار الثاني",
+    explanation: "راجع الفرق بين الخيارين.",
+  });
+  assert.deepEqual(getExerciseFeedback({ ...exercise, wrongExplanation: undefined }, false, {
+    explanation: "توضيح قديم",
+  }), {
+    text: "إجابة غير صحيحة. الصحيح: الخيار الثاني",
+    explanation: "توضيح قديم",
+  });
+});
 
 test("admin route leads to the authenticated dashboard and logo is served", async () => {
   const home = await fetch(`${baseUrl}/`);

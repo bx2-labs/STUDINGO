@@ -194,7 +194,12 @@
             <div id="adm-choices-container" class="stack-form"></div>
             <button type="button" id="adm-add-choice-btn" class="btn-outline">+ إضافة خيار</button>
             <input id="adm-ex-answer" class="duo-input" placeholder="الإجابة الصحيحة" required />
-            <input id="adm-ex-expl" class="duo-input" placeholder="شرح الإجابة الصحيحة" />
+            <label for="adm-ex-correct-message">رسالة الإجابة الصحيحة</label>
+            <textarea id="adm-ex-correct-message" class="duo-input" rows="2" placeholder="مثل: أحسنت! إجابة موفقة..."></textarea>
+            <label for="adm-ex-wrong-explanation">رسالة الإجابة الخاطئة / التوضيح</label>
+            <textarea id="adm-ex-wrong-explanation" class="duo-input" rows="2" placeholder="مثل: راجع الفرق بين ..."></textarea>
+            <input id="adm-ex-id" type="hidden" />
+            <button id="adm-ex-cancel-edit" type="button" class="btn-outline hidden">إلغاء التعديل</button>
             <button type="submit" class="btn-duo btn-blue">إضافة السؤال</button>
           </form>
         </div>
@@ -268,6 +273,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
+  <script src="studingo-core.js"></script>
   <script src="app.js"></script>
   <script src="pwa.js"></script>
 </body>

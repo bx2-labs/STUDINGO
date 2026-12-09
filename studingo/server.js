@@ -3,6 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { hashPassword, verifyPassword, loadDb, saveDb } = require("./db.js");
+const { getCorrectAnswer, isAnswerCorrect } = require("./studingo-core.js");
 
 const PORT = process.env.STUDINGO_PORT || 4175;
 const ROOT = __dirname;
@@ -201,9 +202,7 @@ function createAppServer() {
           const ex = lesson && lesson.exercises.find((e) => e.id === exerciseId);
           if (!ex) return sendJson(res, 404, { error: "السؤال غير موجود." });
 
-          const isCorrect =
-            String(answer || "").trim().toLowerCase() ===
-            String(ex.correctAnswer || "").trim().toLowerCase();
+          const isCorrect = isAnswerCorrect(ex, answer);
 
           if (isCorrect) user.xp += 10;
           else user.hearts = Math.max(0, user.hearts - 1);
@@ -218,8 +217,10 @@ function createAppServer() {
           saveDb(db);
           return sendJson(res, 200, {
             isCorrect,
-            correctAnswer: ex.correctAnswer,
-            explanation: ex.explanation || "",
+            correctAnswer: getCorrectAnswer(ex),
+            correctMessage: ex.correctMessage || "",
+            wrongExplanation: ex.wrongExplanation ?? ex.explanation ?? "",
+            explanation: ex.wrongExplanation ?? ex.explanation ?? "",
             xp: user.xp,
             hearts: user.hearts,
           });
@@ -319,9 +320,13 @@ function createAppServer() {
           }
 
           if (urlPath === "/api/admin/exercises" && method === "POST") {
-            const { lessonId, type, prompt, choices, correctAnswer, explanation } = await readBody(req);
+            const { lessonId, type, prompt, choices, correctAnswer, correctMessage, wrongExplanation, explanation } = await readBody(req);
             const lesson = db.lessons.find((l) => l.id === lessonId);
-            if (!lesson || !prompt || !correctAnswer) {
+            const hasCorrectAnswer =
+              correctAnswer !== null &&
+              correctAnswer !== undefined &&
+              String(correctAnswer).trim() !== "";
+            if (!lesson || !prompt || !hasCorrectAnswer) {
               return sendJson(res, 400, { error: "بيانات السؤال غير مكتملة." });
             }
             const ex = {
@@ -329,8 +334,10 @@ function createAppServer() {
               type: type || "mcq",
               prompt: prompt.trim(),
               choices: Array.isArray(choices) ? choices : [],
-              correctAnswer: correctAnswer.trim(),
-              explanation: (explanation || "").trim(),
+              correctAnswer: String(correctAnswer).trim(),
+              correctMessage: (correctMessage || "").trim(),
+              wrongExplanation: (wrongExplanation ?? explanation ?? "").trim(),
+              explanation: (wrongExplanation ?? explanation ?? "").trim(),
             };
             lesson.exercises.push(ex);
             saveDb(db);
