@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Studingo — منصة التعلّم التفاعلية</title>
+  <script>
+    window.STUDINGO_ADMIN_VIEW_REQUESTED = new URLSearchParams(window.location.search).get("view") === "admin";
+    if (window.STUDINGO_ADMIN_VIEW_REQUESTED) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("view");
+      window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+    }
+  </script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-brand-group">
+      <button id="drawer-open-btn" class="hamburger-btn hidden" aria-label="فتح القائمة">☰</button>
+      <button id="back-btn" class="brand-back-btn" type="button" aria-label="الرجوع للخلف">
+        <span class="brand-back-arrow" aria-hidden="true">→</span>
+      </button>
+      <div class="brand"><img src="/images/logo.png" alt="" class="brand-logo-bg" /><span class="brand-text">Studingo</span></div>
+    </div>
+    <div id="stats-bar" class="stats-bar hidden">
+      <div class="stat-pill stat-streak" title="الشعلة اليومية">🔥 <span id="stat-streak">0</span></div>
+      <div class="stat-pill stat-xp" title="الدايموند">💎 <span id="stat-diamonds">0</span></div>
+      <div class="stat-pill" style="color:var(--duo-green-dark);" title="نقاط الخبرة">⚡ <span id="stat-xp">0</span></div>
+      <div class="stat-pill stat-hearts" title="القلوب">❤️ <span id="stat-hearts">5</span></div>
+    </div>
+  </header>
+
+  <!-- RTL Slide-out Side Drawer -->
+  <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
+  <aside id="side-drawer" class="side-drawer" aria-hidden="true">
+    <div class="drawer-header">
+      <div class="brand"><img src="/images/logo.png" alt="" class="brand-logo-bg" /><span class="brand-text">Studingo</span></div>
+      <button id="drawer-close-btn" class="close-btn" aria-label="إغلاق القائمة">✕</button>
+    </div>
+    <nav id="main-nav" class="drawer-nav">
+      <button class="nav-pill active" data-tab="path">المسار</button>
+      <button class="nav-pill" data-tab="subjects">المواد والخطة</button>
+      <button class="nav-pill" data-tab="leaderboard">المتصدرون</button>
+      <button class="nav-pill" data-tab="profile">البروفايل</button>
+      <a href="studach.html" id="admin-tab-btn" class="nav-pill hidden" style="text-decoration:none;">لوحة المشرف</a>
+    </nav>
+    <div class="drawer-footer">
+      <button id="logout-btn" class="btn-outline" style="width:100%;">تسجيل الخروج</button>
+    </div>
+  </aside>
+
+  <main class="container">
+    <!-- Global Alert -->
+    <div id="global-alert" class="global-alert hidden"></div>
+
+    <!-- Auth View -->
+    <section id="auth-view" class="auth-container">
+      <div class="heading" id="auth-heading">تسجيل الدخول</div>
+      <div id="auth-tabs" class="auth-tabs" style="justify-content:center;margin-top:12px;">
+        <button id="tab-login" type="button" class="nav-pill active">دخول</button>
+        <button id="tab-signup" type="button" class="nav-pill">حساب جديد</button>
+      </div>
+      <form class="form" id="auth-form">
+        <input class="input hidden" type="text" id="auth-name" placeholder="الاسم الكامل">
+        <input required class="input" type="email" name="email" id="auth-email" placeholder="البريد الإلكتروني">
+        <input required class="input" type="password" name="password" id="auth-password" placeholder="كلمة المرور">
+        <span class="forgot-password"><a href="#" id="forgot-password-link">نسيت كلمة المرور؟</a></span>
+        <input class="login-button" type="submit" id="auth-submit-btn" value="تسجيل الدخول">
+      </form>
+      <div class="social-account-container">
+        <span class="title">أو سجل الدخول عبر</span>
+        <div class="social-accounts">
+          <button type="button" class="social-button google" id="google-btn" aria-label="تسجيل الدخول عبر Google">
+            <svg class="svg" xmlns="http://www.w3.org/2000/svg" height="1em" viewBox="0 0 488 512">
+              <path d="M488 261.8C488 403.3 391.1 504 248 504 110.8 504 0 393.2 0 256S110.8 8 248 8c66.8 0 123 24.5 166.3 64.9l-67.5 64.9C258.5 52.6 94.3 116.6 94.3 256c0 86.5 69.1 156.6 153.7 156.6 98.2 0 135-70.4 140.8-106.9H248v-85.3h236.1c2.3 12.7 3.9 24.9 3.9 41.4z"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="demo-hint" style="margin-top:16px;">
+        سجّل بحسابك. يُمنح بريد المشرف المحدد صلاحياته بعد التحقق من الحساب.
+      </div>
+    </section>
+
+    <!-- Learning Path View -->
+    <section id="path-view" class="hidden">
+      <div id="path-content"></div>
+    </section>
+
+    <!-- Subjects & Plan View -->
+    <section id="subjects-view" class="hidden">
+      <div class="card-box">
+        <h2>هدفك اليومي</h2>
+        <div id="goal-options" class="goal-grid">
+          <button class="choice-card" data-goal="5">5 دقائق / يوم</button>
+          <button class="choice-card" data-goal="10">10 دقائق / يوم</button>
+          <button class="choice-card" data-goal="15">15 دقيقة / يوم</button>
+          <button class="choice-card" data-goal="20">20 دقيقة / يوم</button>
+        </div>
+      </div>
+      <div class="card-box" style="margin-top:18px;">
+        <h2>المواد المتاحة</h2>
+        <div id="subjects-list" class="choices-grid"></div>
+      </div>
+    </section>
+
+    <!-- Leaderboard View (Top 10) -->
+    <section id="leaderboard-view" class="hidden">
+      <div class="card-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+          <h2>أفضل 10 متصدرين</h2>
+          <select id="lb-filter" class="duo-input" style="width:auto;">
+            <option value="all">جميع المواد</option>
+            <option value="mine">موادي المختارة</option>
+          </select>
+        </div>
+        <div id="leaderboard-list"></div>
+      </div>
+    </section>
+
+    <!-- Profile View -->
+    <section id="profile-view" class="hidden">
+      <div class="card-box" id="profile-card"></div>
+    </section>
+
+    <!-- Admin Dashboard View -->
+    <section id="admin-view" class="hidden">
+      <div class="card-box">
+        <h2>لوحة إدارة المشرفين</h2>
+        <div class="admin-forms">
+          <form id="admin-subject-form" class="stack-form">
+            <h3>إضافة مادة جديدة</h3>
+            <input id="adm-subj-title" class="duo-input" placeholder="اسم المادة" required />
+            <input id="adm-subj-desc" class="duo-input" placeholder="وصف مختصر" />
+            <button type="submit" class="btn-duo">إضافة المادة</button>
+          </form>
+
+          <form id="admin-unit-form" class="stack-form">
+            <h3>إضافة وحدة لمادة</h3>
+            <select id="adm-unit-subj" class="duo-input"></select>
+            <input id="adm-unit-title" class="duo-input" placeholder="عنوان الوحدة" required />
+            <input id="adm-unit-sub" class="duo-input" placeholder="وصف الوحدة" />
+            <button type="submit" class="btn-duo">إضافة الوحدة</button>
+          </form>
+
+          <form id="admin-lesson-form" class="stack-form">
+            <h3>إضافة درس لوحدة</h3>
+            <select id="adm-lesson-unit" class="duo-input"></select>
+            <input id="adm-lesson-title" class="duo-input" placeholder="عنوان الدرس" required />
+            <button type="submit" class="btn-duo">إضافة الدرس</button>
+          </form>
+
+          <form id="admin-exercise-form" class="stack-form">
+            <h3>إضافة سؤال لدرس</h3>
+            <select id="adm-ex-lesson" class="duo-input"></select>
+            <select id="adm-ex-type" class="duo-input">
+              <option value="mcq">اختيار من متعدد</option>
+              <option value="true_false">صح / خطأ</option>
+              <option value="order">ترتيب كلمات</option>
+              <option value="match">مطابقة</option>
+              <option value="text">إجابة نصية</option>
+            </select>
+            <input id="adm-ex-prompt" class="duo-input" placeholder="نص السؤال" required />
+            <select id="adm-ex-code-lang" class="duo-input">
+              <option value="none">بدون كود برمجي</option>
+              <option value="javascript">JavaScript</option>
+              <option value="python">Python</option>
+              <option value="html">HTML</option>
+              <option value="css">CSS</option>
+              <option value="sql">SQL</option>
+            </select>
+            <div id="admin-code-studio" class="code-studio hidden">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <strong>شاشة الكود التفاعلية (للمشرف فقط)</strong>
+                <button type="button" id="adm-close-code-btn" class="btn-outline">إغلاق الشاشة</button>
+              </div>
+              <textarea id="adm-ex-code" class="duo-input code-textarea" rows="4" placeholder="اكتب المقطع البرمجي هنا..."></textarea>
+              <pre id="adm-code-preview" class="code-block"></pre>
+            </div>
+            <div id="adm-choices-container" class="stack-form"></div>
+            <button type="button" id="adm-add-choice-btn" class="btn-outline">+ إضافة خيار</button>
+            <input id="adm-ex-answer" class="duo-input" placeholder="الإجابة الصحيحة" required />
+            <input id="adm-ex-expl" class="duo-input" placeholder="شرح الإجابة الصحيحة" />
+            <button type="submit" class="btn-duo btn-blue">إضافة السؤال</button>
+          </form>
+        </div>
+        <div id="admin-content-list" style="margin-top:20px;"></div>
+        <div id="admin-lessons-list" style="margin-top:20px;"></div>
+        <div class="card-box" style="margin-top:20px;">
+          <h3>إدارة الإشعارات المنبثقة والحد اليومي</h3>
+          <div style="display:flex;gap:8px;align-items:center;margin:10px 0 16px;">
+            <label for="adm-daily-limit">الحد اليومي للتحديات:</label>
+            <input id="adm-daily-limit" type="number" min="1" max="50" class="duo-input" style="width:90px;" value="5" />
+            <button type="button" id="adm-save-limit-btn" class="btn-outline">حفظ الحد</button>
+          </div>
+          <form id="admin-popup-form" class="stack-form">
+            <input id="adm-pop-title" class="duo-input" placeholder="عنوان الإشعار المنبثق" required />
+            <input id="adm-pop-body" class="duo-input" placeholder="نص الإشعار للمستخدمين" required />
+            <button type="submit" class="btn-duo btn-blue">نشر إشعار منبثق</button>
+          </form>
+          <div id="admin-popups-list" style="margin-top:12px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Lesson / Quiz View -->
+    <section id="lesson-view" class="lesson-view">
+      <div class="lesson-top">
+        <button id="close-lesson-btn" class="close-btn" aria-label="إغلاق الدرس">✕</button>
+        <div class="progress-track">
+          <div id="progress-fill" class="progress-fill"></div>
+        </div>
+        <div id="preview-badge" class="stat-pill hidden" style="color:var(--duo-blue-dark);">معاينة</div>
+        <div class="stat-pill stat-hearts">❤️ <span id="lesson-hearts">5</span></div>
+      </div>
+
+      <div id="exercise-prompt" class="exercise-prompt"></div>
+      <div id="exercise-body"></div>
+
+      <button id="check-btn" class="btn-duo" disabled>تحقّق</button>
+
+      <div id="feedback-banner" class="feedback-banner">
+        <div>
+          <div id="feedback-text"></div>
+          <div id="feedback-expl" class="feedback-expl"></div>
+        </div>
+        <button id="continue-btn" class="btn-duo" style="width:auto;padding:10px 22px;">متابعة</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Safe Exit Confirmation Modal -->
+  <div id="exit-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3>هل تريد الخروج من الدرس؟</h3>
+      <p class="muted">سيتم فقدان تقدمك في هذا الدرس إذا خرجت الآن.</p>
+      <div class="modal-actions">
+        <button id="confirm-exit-btn" class="btn-duo btn-red">نعم، خروج</button>
+        <button id="cancel-exit-btn" class="btn-duo btn-blue">متابعة الدرس</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Announcement Popup Modal -->
+  <div id="announcement-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3 id="ann-title"></h3>
+      <p id="ann-body" class="muted" style="margin-top:8px;"></p>
+      <div class="modal-actions">
+        <button id="ann-close-btn" class="btn-duo">حسنًا، فهمت</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

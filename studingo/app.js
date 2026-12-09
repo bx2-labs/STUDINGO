@@ -1,0 +1,1174 @@
+(function () {
+  const supabase = window.STUDINGO_SUPABASE;
+  const adminViewRequested =
+    window.STUDINGO_ADMIN_VIEW_REQUESTED === true ||
+    new URLSearchParams(window.location.search).get("view") === "admin";
+  if (new URLSearchParams(window.location.search).get("view") === "admin") {
+    const url = new URL(window.location.href);
+    url.searchParams.delete("view");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  }
+
+  function todayStr() {
+    return new Date().toISOString().slice(0, 10);
+  }
+
+  function clone(value) {
+    return JSON.parse(JSON.stringify(value));
+  }
+
+  function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (character) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    })[character]);
+  }
+
+  function failOnError(result) {
+    if (result.error) throw result.error;
+    return result.data;
+  }
+
+  function mapProfile(profile, seenPopupIds = []) {
+    return {
+      id: profile.id,
+      name: profile.name,
+      email: profile.email,
+      role: profile.role,
+      provider: profile.provider,
+      dailyGoalMinutes: profile.daily_goal_minutes,
+      selectedSubjectIds: profile.selected_subject_ids || [],
+      streak: profile.streak,
+      xp: profile.xp,
+      diamonds: profile.diamonds,
+      hearts: profile.hearts,
+      maxHearts: profile.max_hearts,
+      dailyChallengesDone: profile.daily_challenges_done,
+      lastActiveDate: profile.last_active_date,
+      avatar: profile.avatar,
+      seenPopupIds,
+    };
+  }
+
+  let db = { settings: { dailyChallengeLimit: 5 }, users: [], subjects: [], units: [], lessons: [], progress: {}, popups: [] };
+  let remoteSnapshot = null;
+  let saveQueue = Promise.resolve();
+  let currentUser = null;
+  let passwordRecoveryPending = false;
+  let authMode = "login";
+  let activeTab = null;
+  const tabHistory = [];
+  let activeLesson = null;
+  let isPreviewMode = false;
+  let exerciseIdx = 0;
+  let currentAnswer = "";
+  let orderedTokens = [];
+
+  const el = (id) => document.getElementById(id);
+
+  async function loadRemoteData(authUser) {
+    const results = await Promise.all([
+      supabase.from("profiles").select("*").eq("id", authUser.id).single(),
+      supabase.from("leaderboard_profiles").select("*").order("xp", { ascending: false }),
+      supabase.from("subjects").select("*").order("sort_order"),
+      supabase.from("units").select("*").order("sort_order"),
+      supabase.from("lessons").select("*").order("sort_order"),
+      supabase.from("exercise_questions").select("*").order("sort_order"),
+      supabase.from("user_progress").select("*").eq("user_id", authUser.id),
+      supabase.from("popups").select("*").order("created_at", { ascending: false }),
+      supabase.from("popup_reads").select("popup_id").eq("user_id", authUser.id),
+      supabase.from("app_settings").select("*").eq("id", "global").maybeSingle(),
+    ]);
+    const [profile, leaderboard, subjects, units, lessons, publicExercises, progressRows, popups, popupReads, settings] = results.map(failOnError);
+
+    const seenPopupIds = popupReads.map((read) => read.popup_id);
+    db.users = leaderboard.map((row) => ({
+      id: row.id,
+      name: row.name,
+      role: "student",
+      selectedSubjectIds: row.selected_subject_ids || [],
+      streak: row.streak,
+      xp: row.xp,
+    }));
+    currentUser = mapProfile(profile, seenPopupIds);
+    const ownIndex = db.users.findIndex((user) => user.id === currentUser.id);
+    if (ownIndex === -1) db.users.push(currentUser);
+    else db.users[ownIndex] = currentUser;
+    let exercises = publicExercises;
+    if (currentUser.role === "admin") {
+      exercises = failOnError(await supabase.rpc("studingo_admin_exercises"));
+    }
+
+    db.subjects = subjects.map((subject) => ({
+      id: subject.id,
+      title: subject.title,
+      description: subject.description,
+      status: subject.status,
+      order: subject.sort_order,
+    }));
+    db.units = units.map((unit) => ({
+      id: unit.id,
+      subjectId: unit.subject_id,
+      title: unit.title,
+      subtitle: unit.subtitle,
+      status: unit.status,
+      order: unit.sort_order,
+    }));
+    db.lessons = lessons.map((lesson) => ({
+      id: lesson.id,
+      unitId: lesson.unit_id,
+      title: lesson.title,
+      status: lesson.status,
+      order: lesson.sort_order,
+      exercises: exercises
+        .filter((exercise) => exercise.lesson_id === lesson.id)
+        .map((exercise) => ({
+          id: exercise.id,
+          type: exercise.type,
+          prompt: exercise.prompt,
+          codeLang: exercise.code_lang,
+          codeSnippet: exercise.code_snippet,
+          choices: exercise.choices,
+          correctAnswer: exercise.correct_answer,
+          explanation: exercise.explanation,
+          order: exercise.sort_order,
+        })),
+    }));
+    db.progress = {
+      [currentUser.id]: {
+        completedLessonIds: progressRows.filter((row) => row.completed).map((row) => row.lesson_id),
+        attempts: [],
+      },
+    };
+    db.popups = popups.map((popup) => ({
+      id: popup.id,
+      title: popup.title,
+      body: popup.body,
+      isActive: popup.is_active,
+    }));
+    db.settings.dailyChallengeLimit = settings ? settings.daily_challenge_limit : 5;
+    remoteSnapshot = clone(db);
+  }
+
+  function toSubjectRow(subject) {
+    return { id: subject.id, title: subject.title, description: subject.description || "", status: subject.status, sort_order: subject.order || 0 };
+  }
+
+  function toUnitRow(unit) {
+    return { id: unit.id, subject_id: unit.subjectId, title: unit.title, subtitle: unit.subtitle || "", status: unit.status, sort_order: unit.order || 0 };
+  }
+
+  function toLessonRow(lesson) {
+    return { id: lesson.id, unit_id: lesson.unitId, title: lesson.title, status: lesson.status, sort_order: lesson.order || 0 };
+  }
+
+  function toExerciseRows(lessons) {
+    return lessons.flatMap((lesson) => (lesson.exercises || []).map((exercise, index) => ({
+      id: exercise.id,
+      lesson_id: lesson.id,
+      type: exercise.type,
+      prompt: exercise.prompt,
+      code_lang: exercise.codeLang || "none",
+      code_snippet: exercise.codeSnippet || "",
+      choices: exercise.choices || [],
+      correct_answer: exercise.correctAnswer,
+      explanation: exercise.explanation || "",
+      sort_order: exercise.order || index,
+    })));
+  }
+
+  async function removeMissingRows(table, key, before, after) {
+    const remaining = new Set(after.map((row) => row[key]));
+    const removed = before.filter((row) => !remaining.has(row[key])).map((row) => row[key]);
+    if (removed.length) failOnError(await supabase.from(table).delete().in(key, removed));
+  }
+
+  async function upsertChangedRows(table, before, after, mapper, key = "id") {
+    const previous = new Map(before.map((row) => [row.id, JSON.stringify(mapper(row))]));
+    const changed = after.filter((row) => previous.get(row.id) !== JSON.stringify(mapper(row))).map(mapper);
+    if (changed.length) failOnError(await supabase.from(table).upsert(changed, { onConflict: key }));
+  }
+
+  async function persistSnapshot(previous, next) {
+    const previousUser = previous.users.find((user) => user.id === currentUser.id);
+    const nextUser = next.users.find((user) => user.id === currentUser.id);
+    if (JSON.stringify(previousUser) !== JSON.stringify(nextUser)) {
+      failOnError(await supabase.from("profiles").update({
+        name: nextUser.name,
+        daily_goal_minutes: nextUser.dailyGoalMinutes,
+        selected_subject_ids: nextUser.selectedSubjectIds,
+        avatar: nextUser.avatar || null,
+      }).eq("id", currentUser.id).select("id").single());
+    }
+
+    await removeMissingRows("exercises", "id", toExerciseRows(previous.lessons), toExerciseRows(next.lessons));
+    await removeMissingRows("lessons", "id", previous.lessons.map(toLessonRow), next.lessons.map(toLessonRow));
+    await removeMissingRows("units", "id", previous.units.map(toUnitRow), next.units.map(toUnitRow));
+    await removeMissingRows("subjects", "id", previous.subjects.map(toSubjectRow), next.subjects.map(toSubjectRow));
+
+    if (currentUser.role === "admin") {
+      await upsertChangedRows("subjects", previous.subjects, next.subjects, toSubjectRow);
+      await upsertChangedRows("units", previous.units, next.units, toUnitRow);
+      await upsertChangedRows("lessons", previous.lessons, next.lessons, toLessonRow);
+      await upsertChangedRows("exercises", toExerciseRows(previous.lessons), toExerciseRows(next.lessons), (row) => row);
+
+      const popupRow = (popup) => ({ id: popup.id, title: popup.title, body: popup.body, is_active: popup.isActive, created_by: currentUser.id });
+      await removeMissingRows("popups", "id", previous.popups, next.popups);
+      await upsertChangedRows("popups", previous.popups, next.popups, popupRow);
+      if (previous.settings.dailyChallengeLimit !== next.settings.dailyChallengeLimit) {
+        failOnError(await supabase.from("app_settings").upsert(
+          { id: "global", daily_challenge_limit: next.settings.dailyChallengeLimit },
+          { onConflict: "id" }
+        ));
+      }
+    }
+
+    const oldReads = previousUser.seenPopupIds || [];
+    const newReads = nextUser.seenPopupIds || [];
+    const readsToAdd = newReads.filter((id) => !oldReads.includes(id)).map((popup_id) => ({ user_id: currentUser.id, popup_id }));
+    const readsToRemove = oldReads.filter((id) => !newReads.includes(id));
+    if (readsToAdd.length) failOnError(await supabase.from("popup_reads").insert(readsToAdd));
+    if (readsToRemove.length) failOnError(await supabase.from("popup_reads").delete().eq("user_id", currentUser.id).in("popup_id", readsToRemove));
+  }
+
+  function saveDb() {
+    if (!remoteSnapshot || !currentUser) return Promise.resolve(false);
+    const snapshot = clone(db);
+    saveQueue = saveQueue
+      .then(() => persistSnapshot(remoteSnapshot, snapshot))
+      .then(() => {
+        remoteSnapshot = snapshot;
+        return true;
+      })
+      .catch((error) => {
+        showAlert(`تعذر حفظ التغييرات في Supabase: ${error.message}`);
+        return false;
+      });
+    return saveQueue;
+  }
+
+  function showAlert(msg) {
+    const box = el("global-alert");
+    if (!msg) {
+      box.classList.add("hidden");
+      box.textContent = "";
+      return;
+    }
+    box.textContent = msg;
+    box.classList.remove("hidden");
+  }
+
+  function openDrawer() {
+    el("side-drawer").classList.add("open");
+    el("drawer-backdrop").classList.remove("hidden");
+  }
+
+  function closeDrawer() {
+    el("side-drawer").classList.remove("open");
+    el("drawer-backdrop").classList.add("hidden");
+  }
+
+  el("drawer-open-btn").addEventListener("click", openDrawer);
+  el("drawer-close-btn").addEventListener("click", closeDrawer);
+  el("drawer-backdrop").addEventListener("click", closeDrawer);
+
+  function switchTab(tabName, fromBack = false) {
+    if (tabName === "admin" && (!currentUser || currentUser.role !== "admin")) {
+      tabName = "path";
+    }
+    if (!fromBack && activeTab && activeTab !== tabName) tabHistory.push(activeTab);
+    activeTab = tabName;
+    closeDrawer();
+    document.querySelectorAll("#main-nav .nav-pill").forEach((b) => {
+      b.classList.toggle("active", b.dataset.tab === tabName);
+    });
+    ["path-view", "subjects-view", "leaderboard-view", "profile-view", "admin-view"].forEach((id) =>
+      el(id).classList.add("hidden")
+    );
+    el("lesson-view").classList.remove("active");
+    el(`${tabName}-view`).classList.remove("hidden");
+    if (tabName === "leaderboard") renderLeaderboard();
+    if (tabName === "profile") renderProfile();
+  }
+
+  function navigateBack() {
+    if (el("side-drawer").classList.contains("open")) {
+      closeDrawer();
+      return;
+    }
+    if (!el("exit-modal").classList.contains("hidden")) {
+      el("exit-modal").classList.add("hidden");
+      return;
+    }
+    if (el("lesson-view").classList.contains("active")) {
+      if (isPreviewMode) {
+        switchTab("admin");
+      } else {
+        el("exit-modal").classList.remove("hidden");
+      }
+      return;
+    }
+    if (tabHistory.length) {
+      switchTab(tabHistory.pop(), true);
+      return;
+    }
+    if (currentUser && activeTab && activeTab !== "path") {
+      switchTab("path", true);
+      return;
+    }
+    if (window.history.length > 1) {
+      window.history.back();
+    }
+  }
+
+  el("back-btn").addEventListener("click", navigateBack);
+
+  function renderHeader() {
+    if (!currentUser) {
+      el("drawer-open-btn").classList.add("hidden");
+      el("stats-bar").classList.add("hidden");
+      el("admin-tab-btn").classList.add("hidden");
+      el("admin-view").classList.add("hidden");
+      el("auth-view").classList.remove("hidden");
+      ["path-view", "subjects-view", "leaderboard-view", "profile-view", "admin-view"].forEach((id) =>
+        el(id).classList.add("hidden")
+      );
+      return;
+    }
+    el("auth-view").classList.add("hidden");
+    el("drawer-open-btn").classList.remove("hidden");
+    el("stats-bar").classList.remove("hidden");
+    el("stat-streak").textContent = currentUser.streak;
+    el("stat-diamonds").textContent = currentUser.diamonds ?? 0;
+    el("stat-xp").textContent = currentUser.xp;
+    el("stat-hearts").textContent = currentUser.hearts;
+    el("admin-tab-btn").classList.toggle("hidden", currentUser.role !== "admin");
+    if (currentUser.role !== "admin") el("admin-view").classList.add("hidden");
+  }
+
+  function getUserProgress() {
+    if (!db.progress[currentUser.id]) {
+      db.progress[currentUser.id] = { completedLessonIds: [], attempts: [] };
+    }
+    return db.progress[currentUser.id];
+  }
+
+  function renderAvatarHtml(avatar) {
+    const val = avatar || "🦉";
+    if (/^data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9+/=]+$/i.test(val)) {
+      return `<img src="${escapeHtml(val)}" alt="صورة المستخدم" />`;
+    }
+    return escapeHtml(val);
+  }
+
+  function renderProfile() {
+    const prog = getUserProgress();
+    const limit = db.settings?.dailyChallengeLimit || 5;
+    const doneToday = currentUser.lastActiveDate === todayStr() ? currentUser.dailyChallengesDone || 0 : 0;
+    const presets = ["🦉", "🦊", "🐼", "🦁", "🚀", "💻"];
+    const badges = [];
+    if (prog.completedLessonIds.length >= 1) badges.push("🏅 أول درس مكتمل");
+    if (currentUser.streak >= 5) badges.push("🔥 شعلة 5 أيام");
+    if ((currentUser.diamonds || 0) >= 50) badges.push("💎 جامع الدايموند");
+
+    el("profile-card").innerHTML = `
+      <div class="profile-hero">
+        <div class="avatar-circle">${renderAvatarHtml(currentUser.avatar)}</div>
+        <div>
+          <h2>${escapeHtml(currentUser.name)}</h2>
+          <div class="muted" style="margin:2px 0;">${escapeHtml(currentUser.email)} • ${currentUser.provider === "google" ? "Google" : "حساب إلكتروني"}</div>
+          <div class="avatar-picker">
+            ${presets
+              .map(
+                (a) =>
+                  `<button type="button" class="avatar-opt ${currentUser.avatar === a ? "selected" : ""}" data-avatar="${a}">${a}</button>`
+              )
+              .join("")}
+            <label class="btn-outline" style="cursor:pointer;">
+              رفع صورة
+              <input id="avatar-upload-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp" class="hidden" />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <h3>نظرة عامة</h3>
+      <div class="overview-grid">
+        <div class="overview-card"><strong>🔥 ${currentUser.streak}</strong><span>الشعلة اليومية</span></div>
+        <div class="overview-card"><strong>💎 ${currentUser.diamonds ?? 0}</strong><span>الدايموند</span></div>
+        <div class="overview-card"><strong>⚡ ${currentUser.xp}</strong><span>نقاط الخبرة</span></div>
+        <div class="overview-card">
+          <strong>❤️ ${currentUser.hearts}/5</strong>
+          <span>القلوب</span>
+          ${currentUser.hearts < 5 ? `<button id="buy-heart-btn" class="btn-outline" style="margin-top:6px;">استعادة (20 💎)</button>` : ""}
+        </div>
+        <div class="overview-card"><strong>${doneToday}/${limit}</strong><span>تحديات اليوم</span></div>
+        <div class="overview-card"><strong>${prog.completedLessonIds.length}</strong><span>الدروس المكتملة</span></div>
+      </div>
+
+      <h3>الشارات والإنجازات</h3>
+      ${
+        badges.length === 0
+          ? `<div class="empty-state">لا توجد شارات مكتسبة بعد. أكمل درسًا لفتح أول شارة!</div>`
+          : `<div class="badges-grid">${badges.map((b) => `<div class="badge-card">${b}</div>`).join("")}</div>`
+      }
+    `;
+
+    el("profile-card").querySelectorAll("[data-avatar]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentUser.avatar = btn.dataset.avatar;
+        saveDb(db);
+        renderProfile();
+      });
+    });
+
+    const uploadInput = el("avatar-upload-input");
+    if (uploadInput) {
+      uploadInput.addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        if (!["image/png", "image/jpeg", "image/gif", "image/webp"].includes(file.type)) {
+          return showAlert("اختر صورة بصيغة PNG أو JPEG أو GIF أو WebP.");
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          currentUser.avatar = reader.result;
+          saveDb(db);
+          renderProfile();
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    const buyBtn = el("buy-heart-btn");
+    if (buyBtn) {
+      buyBtn.addEventListener("click", async () => {
+        if ((currentUser.diamonds || 0) < 20) return showAlert("لا تملك دايموند كافٍ (تحتاج 20 💎).");
+        buyBtn.disabled = true;
+        try {
+          const result = failOnError(await supabase.rpc("studingo_buy_heart"));
+          currentUser.diamonds = result.diamonds;
+          currentUser.hearts = result.hearts;
+          remoteSnapshot = clone(db);
+          renderHeader();
+          renderProfile();
+        } catch (error) {
+          showAlert(`تعذر استعادة القلب: ${error.message}`);
+          buyBtn.disabled = false;
+        }
+      });
+    }
+  }
+
+  function renderLeaderboard() {
+    const filter = el("lb-filter").value;
+    const mySubjs = new Set(currentUser.selectedSubjectIds || []);
+    let list = [...db.users];
+    if (filter === "mine") {
+      list = list.filter((u) => (u.selectedSubjectIds || []).some((id) => mySubjs.has(id)));
+    }
+    list.sort((a, b) => b.xp - a.xp);
+    const top10 = list.slice(0, 10);
+    if (top10.length === 0) {
+      el("leaderboard-list").innerHTML = `<div class="empty-state">لا يوجد متصدرون بعد.</div>`;
+      return;
+    }
+    el("leaderboard-list").innerHTML = top10
+      .map(
+        (u, idx) => `
+        <div class="lb-row ${u.id === currentUser.id ? "me" : ""}">
+          <span style="display:flex;align-items:center;gap:8px;">
+            <span>#${idx + 1}</span>
+            <span class="avatar-circle" style="width:32px;height:32px;font-size:1.1rem;border-width:2px;">${renderAvatarHtml(u.avatar)}</span>
+            <span>${escapeHtml(u.name)}</span>
+          </span>
+          <span>⚡ ${u.xp} XP • 🔥 ${u.streak}</span>
+        </div>`
+      )
+      .join("");
+  }
+  el("lb-filter").addEventListener("change", renderLeaderboard);
+
+  function checkActivePopups() {
+    const seen = new Set(currentUser.seenPopupIds || []);
+    const active = (db.popups || []).find((p) => p.isActive && !seen.has(p.id));
+    if (!active) return;
+    el("ann-title").textContent = active.title;
+    el("ann-body").textContent = active.body;
+    el("announcement-modal").classList.remove("hidden");
+    el("ann-close-btn").onclick = () => {
+      if (!currentUser.seenPopupIds) currentUser.seenPopupIds = [];
+      currentUser.seenPopupIds.push(active.id);
+      saveDb(db);
+      el("announcement-modal").classList.add("hidden");
+    };
+  }
+
+  function renderPath() {
+    const container = el("path-content");
+    const prog = getUserProgress();
+    const selectedIds = currentUser.selectedSubjectIds || [];
+    const activeSubjects = db.subjects.filter((s) => s.status === "published" && selectedIds.includes(s.id));
+
+    if (activeSubjects.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <h3>لم تختر أي مادة بعد</h3>
+          <p class="muted">انتقل إلى تبويب «المواد والخطة» لاختيار مسارك الدراسي.</p>
+        </div>`;
+      return;
+    }
+
+    let html = "";
+    for (const subj of activeSubjects) {
+      const units = db.units.filter((u) => u.subjectId === subj.id && u.status === "published");
+      if (units.length === 0) {
+        html += `<div class="empty-state"><h3>${subj.title}</h3><p>لا توجد وحدات منشورة بعد.</p></div>`;
+        continue;
+      }
+      for (const unit of units) {
+        const lessons = db.lessons.filter((l) => l.unitId === unit.id && l.status === "published");
+        html += `
+          <div class="unit-banner">
+            <h1>${subj.title} — ${unit.title}</h1>
+            <p>${unit.subtitle}</p>
+          </div>
+          <div class="path-list" style="margin-bottom:28px;">
+        `;
+        if (lessons.length === 0) {
+          html += `<div class="empty-state">لا توجد دروس في هذه الوحدة بعد.</div>`;
+        } else {
+          let unlockedNext = true;
+          lessons.forEach((lesson, idx) => {
+            const isDone = prog.completedLessonIds.includes(lesson.id);
+            let status = "locked";
+            if (isDone) {
+              status = "completed";
+              unlockedNext = true;
+            } else if (unlockedNext) {
+              status = "current";
+              unlockedNext = false;
+            }
+            const icon = status === "completed" ? "★" : status === "current" ? "▶" : "🔒";
+            html += `
+              <div class="lesson-node-wrap">
+                <button class="lesson-node ${status}" data-lesson-id="${lesson.id}" ${status === "locked" ? "disabled" : ""}>${icon}</button>
+                <span class="lesson-label">${idx + 1}. ${lesson.title}</span>
+              </div>
+            `;
+          });
+        }
+        html += `</div>`;
+      }
+    }
+    container.innerHTML = html;
+    container.querySelectorAll(".lesson-node:not(:disabled)").forEach((btn) => {
+      btn.addEventListener("click", () => startLesson(btn.dataset.lessonId, false));
+    });
+  }
+
+  function renderSubjects() {
+    document.querySelectorAll("#goal-options .choice-card").forEach((btn) => {
+      btn.classList.toggle("selected", Number(btn.dataset.goal) === currentUser.dailyGoalMinutes);
+      btn.onclick = () => {
+        currentUser.dailyGoalMinutes = Number(btn.dataset.goal);
+        saveDb(db);
+        renderSubjects();
+      };
+    });
+
+    const list = el("subjects-list");
+    const published = db.subjects.filter((s) => s.status === "published");
+    if (published.length === 0) {
+      list.innerHTML = `<div class="empty-state">لا توجد مواد متاحة حاليًا.</div>`;
+      return;
+    }
+    list.innerHTML = published
+      .map((s) => {
+        const selected = (currentUser.selectedSubjectIds || []).includes(s.id);
+        return `
+          <button class="choice-card ${selected ? "selected" : ""}" data-subj="${s.id}">
+            <div>${s.title}</div>
+            <div class="muted" style="margin:4px 0 0;font-size:0.85rem;">${s.description}</div>
+          </button>
+        `;
+      })
+      .join("");
+
+    list.querySelectorAll("[data-subj]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.subj;
+        const set = new Set(currentUser.selectedSubjectIds || []);
+        if (set.has(id)) set.delete(id);
+        else set.add(id);
+        currentUser.selectedSubjectIds = Array.from(set);
+        saveDb(db);
+        renderSubjects();
+        renderPath();
+      });
+    });
+  }
+
+  function startLesson(lessonId, preview = false) {
+    if (!preview) {
+      const limit = db.settings?.dailyChallengeLimit || 5;
+      const doneToday = currentUser.lastActiveDate === todayStr() ? currentUser.dailyChallengesDone || 0 : 0;
+      if (doneToday >= limit) {
+        return showAlert(`لقد وصلت للحد اليومي للتحديات (${limit}). عد غدًا أو اطلب من المشرف زيادة الحد.`);
+      }
+      if (currentUser.hearts <= 0) {
+        return showAlert("نفدت قلوبك! يمكنك استعادة قلب من صفحة البروفايل باستخدام الدايموند.");
+      }
+    }
+    activeLesson = db.lessons.find((l) => l.id === lessonId);
+    if (!activeLesson || !activeLesson.exercises || activeLesson.exercises.length === 0) {
+      return showAlert("هذا الدرس لا يحتوي على أسئلة بعد.");
+    }
+    showAlert("");
+    isPreviewMode = preview;
+    el("preview-badge").classList.toggle("hidden", !preview);
+    exerciseIdx = 0;
+    ["path-view", "subjects-view", "leaderboard-view", "profile-view", "admin-view"].forEach((id) =>
+      el(id).classList.add("hidden")
+    );
+    el("lesson-view").classList.add("active");
+    renderExercise();
+  }
+
+  function renderExercise() {
+    const ex = activeLesson.exercises[exerciseIdx];
+    const pct = Math.round((exerciseIdx / activeLesson.exercises.length) * 100);
+    el("progress-fill").style.width = `${pct}%`;
+    el("lesson-hearts").textContent = currentUser.hearts;
+    el("exercise-prompt").textContent = ex.prompt;
+
+    const body = el("exercise-body");
+    body.innerHTML = "";
+    if (ex.codeSnippet && ex.codeLang && ex.codeLang !== "none") {
+      const pre = document.createElement("pre");
+      pre.className = "code-block";
+      pre.textContent = ex.codeSnippet;
+      body.appendChild(pre);
+    }
+
+    currentAnswer = "";
+    orderedTokens = [];
+    el("check-btn").disabled = true;
+    el("check-btn").style.display = "block";
+    el("feedback-banner").className = "feedback-banner";
+
+    if (ex.type === "mcq" || ex.type === "true_false" || ex.type === "match") {
+      const grid = document.createElement("div");
+      grid.className = "choices-grid";
+      ex.choices.forEach((choice) => {
+        const btn = document.createElement("button");
+        btn.className = "choice-card";
+        btn.textContent = choice;
+        btn.addEventListener("click", () => {
+          grid.querySelectorAll(".choice-card").forEach((c) => c.classList.remove("selected"));
+          btn.classList.add("selected");
+          currentAnswer = choice;
+          el("check-btn").disabled = false;
+        });
+        grid.appendChild(btn);
+      });
+      body.appendChild(grid);
+    } else if (ex.type === "order") {
+      const preview = document.createElement("div");
+      preview.className = "order-preview";
+      preview.textContent = "اضغط على الكلمات بالترتيب...";
+      const bank = document.createElement("div");
+      bank.className = "token-bank";
+      ex.choices.forEach((tok) => {
+        const btn = document.createElement("button");
+        btn.className = "token-btn";
+        btn.textContent = tok;
+        btn.addEventListener("click", () => {
+          btn.disabled = true;
+          btn.classList.add("used");
+          orderedTokens.push(tok);
+          currentAnswer = orderedTokens.join(" ");
+          preview.textContent = currentAnswer;
+          el("check-btn").disabled = orderedTokens.length === 0;
+        });
+        bank.appendChild(btn);
+      });
+      body.appendChild(preview);
+      body.appendChild(bank);
+    } else {
+      const input = document.createElement("input");
+      input.className = "duo-input";
+      input.placeholder = "اكتب إجابتك هنا...";
+      input.style.marginBottom = "16px";
+      input.addEventListener("input", () => {
+        currentAnswer = input.value;
+        el("check-btn").disabled = !currentAnswer.trim();
+      });
+      body.appendChild(input);
+    }
+  }
+
+  el("check-btn").addEventListener("click", async () => {
+    const ex = activeLesson.exercises[exerciseIdx];
+    let result;
+    let isCorrect;
+    if (isPreviewMode) {
+      isCorrect =
+        String(currentAnswer || "").trim().toLowerCase() ===
+        String(ex.correctAnswer || "").trim().toLowerCase();
+    } else {
+      el("check-btn").disabled = true;
+      try {
+        result = failOnError(await supabase.rpc("studingo_check_answer", {
+          p_lesson_id: activeLesson.id,
+          p_exercise_id: ex.id,
+          p_answer: currentAnswer,
+        }));
+        isCorrect = result.is_correct;
+        currentUser.xp = result.xp;
+        currentUser.hearts = result.hearts;
+        getUserProgress().attempts.push(result.attempt);
+        remoteSnapshot = clone(db);
+        renderHeader();
+      } catch (error) {
+        showAlert(`تعذر تسجيل الإجابة: ${error.message}`);
+        el("check-btn").disabled = false;
+        return;
+      }
+    }
+    el("lesson-hearts").textContent = currentUser.hearts;
+    el("check-btn").style.display = "none";
+
+    const banner = el("feedback-banner");
+    banner.className = `feedback-banner ${isCorrect ? "correct" : "wrong"}`;
+    el("feedback-text").textContent = isCorrect
+      ? "أحسنت! إجابة صحيحة (+10 XP)"
+      : `إجابة غير صحيحة. الصحيح: ${result ? result.correct_answer : ex.correctAnswer}`;
+    el("feedback-expl").textContent = result ? result.explanation || "" : ex.explanation || "";
+  });
+
+  el("continue-btn").addEventListener("click", async () => {
+    if (exerciseIdx + 1 < activeLesson.exercises.length) {
+      exerciseIdx += 1;
+      renderExercise();
+    } else {
+      if (isPreviewMode) {
+        switchTab("admin");
+        return;
+      }
+      try {
+        const result = failOnError(await supabase.rpc("studingo_complete_lesson", {
+          p_lesson_id: activeLesson.id,
+        }));
+        const prog = getUserProgress();
+        if (result.completed && !prog.completedLessonIds.includes(activeLesson.id)) {
+          prog.completedLessonIds.push(activeLesson.id);
+        }
+        currentUser.xp = result.xp;
+        currentUser.diamonds = result.diamonds;
+        currentUser.streak = result.streak;
+        currentUser.dailyChallengesDone = result.daily_challenges_done;
+        currentUser.lastActiveDate = result.last_active_date;
+        remoteSnapshot = clone(db);
+      } catch (error) {
+        showAlert(`تعذر حفظ إكمال الدرس: ${error.message}`);
+        return;
+      }
+      renderHeader();
+      renderPath();
+      switchTab("path");
+    }
+  });
+
+  el("close-lesson-btn").addEventListener("click", () => el("exit-modal").classList.remove("hidden"));
+  el("cancel-exit-btn").addEventListener("click", () => el("exit-modal").classList.add("hidden"));
+  el("confirm-exit-btn").addEventListener("click", () => {
+    el("exit-modal").classList.add("hidden");
+    switchTab(isPreviewMode ? "admin" : "path");
+  });
+
+  // Admin Code Studio
+  el("adm-ex-code-lang").addEventListener("change", () => {
+    const show = el("adm-ex-code-lang").value !== "none";
+    el("admin-code-studio").classList.toggle("hidden", !show);
+  });
+  el("adm-ex-code").addEventListener("input", () => {
+    el("adm-code-preview").textContent = el("adm-ex-code").value;
+  });
+  el("adm-close-code-btn").addEventListener("click", () => {
+    el("admin-code-studio").classList.add("hidden");
+  });
+
+  // Admin
+  function loadAdminContent() {
+    if (currentUser.role !== "admin") return;
+    el("adm-daily-limit").value = db.settings?.dailyChallengeLimit || 5;
+    el("adm-unit-subj").innerHTML = db.subjects.map((s) => `<option value="${s.id}">${s.title}</option>`).join("");
+    el("adm-lesson-unit").innerHTML = db.units.map((u) => `<option value="${u.id}">${u.title}</option>`).join("");
+    el("adm-ex-lesson").innerHTML = db.lessons.map((l) => `<option value="${l.id}">${l.title}</option>`).join("");
+
+    el("admin-content-list").innerHTML = `<h3>المواد</h3>` + db.subjects
+      .map(
+        (s) => `
+        <div class="admin-item">
+          <div><strong>${s.title}</strong> (${s.status === "published" ? "منشور" : "مسودة"})</div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn-outline" data-toggle-subj="${s.id}">${s.status === "published" ? "مسودة" : "نشر"}</button>
+            <button class="btn-outline" data-del-subj="${s.id}">حذف</button>
+          </div>
+        </div>`
+      )
+      .join("");
+
+    el("admin-lessons-list").innerHTML = `<h3>الدروس والتحديات (مسودة / معاينة / نشر)</h3>` + db.lessons
+      .map(
+        (l) => `
+        <div class="admin-item">
+          <div><strong>${l.title}</strong> (${l.exercises.length} سؤال) — ${l.status === "published" ? "منشور" : "مسودة"}</div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn-outline" data-preview-lesson="${l.id}">معاينة</button>
+            <button class="btn-outline" data-toggle-lesson="${l.id}">${l.status === "published" ? "مسودة" : "نشر"}</button>
+            <button class="btn-outline" data-del-lesson="${l.id}">حذف</button>
+          </div>
+        </div>`
+      )
+      .join("");
+
+    el("admin-popups-list").innerHTML = (db.popups || [])
+      .map(
+        (p) => `
+        <div class="admin-item">
+          <div><strong>${p.title}</strong> — ${p.isActive ? "مفعّل" : "متوقف"}</div>
+          <button class="btn-outline" data-toggle-pop="${p.id}">${p.isActive ? "إيقاف" : "تفعيل"}</button>
+        </div>`
+      )
+      .join("");
+
+    el("admin-lessons-list").querySelectorAll("[data-preview-lesson]").forEach((btn) => {
+      btn.addEventListener("click", () => startLesson(btn.dataset.previewLesson, true));
+    });
+    el("admin-lessons-list").querySelectorAll("[data-toggle-lesson]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const l = db.lessons.find((x) => x.id === btn.dataset.toggleLesson);
+        if (l) {
+          l.status = l.status === "published" ? "draft" : "published";
+          saveDb(db);
+          loadAdminContent();
+          renderPath();
+        }
+      });
+    });
+    el("admin-lessons-list").querySelectorAll("[data-del-lesson]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        db.lessons = db.lessons.filter((x) => x.id !== btn.dataset.delLesson);
+        saveDb(db);
+        loadAdminContent();
+        renderPath();
+      });
+    });
+    el("admin-content-list").querySelectorAll("[data-toggle-subj]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const s = db.subjects.find((x) => x.id === btn.dataset.toggleSubj);
+        if (s) {
+          s.status = s.status === "published" ? "draft" : "published";
+          saveDb(db);
+          loadAdminContent();
+          renderPath();
+          renderSubjects();
+        }
+      });
+    });
+    el("admin-content-list").querySelectorAll("[data-del-subj]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        db.subjects = db.subjects.filter((x) => x.id !== btn.dataset.delSubj);
+        saveDb(db);
+        loadAdminContent();
+        renderSubjects();
+        renderPath();
+      });
+    });
+    el("admin-popups-list").querySelectorAll("[data-toggle-pop]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const p = db.popups.find((x) => x.id === btn.dataset.togglePop);
+        if (p) {
+          p.isActive = !p.isActive;
+          saveDb(db);
+          loadAdminContent();
+        }
+      });
+    });
+  }
+
+  el("adm-save-limit-btn").addEventListener("click", () => {
+    const val = Math.max(1, Number(el("adm-daily-limit").value) || 5);
+    db.settings = { ...(db.settings || {}), dailyChallengeLimit: val };
+    saveDb().then((saved) => {
+      if (saved) showAlert(`تم حفظ الحد اليومي للتحديات: ${val}`);
+    });
+  });
+
+  el("admin-popup-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!db.popups) db.popups = [];
+    db.popups.unshift({
+      id: `pop-${Date.now()}`,
+      title: el("adm-pop-title").value.trim(),
+      body: el("adm-pop-body").value.trim(),
+      isActive: true,
+    });
+    saveDb(db);
+    el("adm-pop-title").value = "";
+    el("adm-pop-body").value = "";
+    loadAdminContent();
+  });
+
+  el("admin-subject-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    db.subjects.push({
+      id: `subj-${Date.now()}`,
+      title: el("adm-subj-title").value.trim(),
+      description: el("adm-subj-desc").value.trim(),
+      status: "published",
+    });
+    saveDb(db);
+    el("adm-subj-title").value = "";
+    el("adm-subj-desc").value = "";
+    loadAdminContent();
+    renderSubjects();
+  });
+
+  el("admin-unit-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    db.units.push({
+      id: `unit-${Date.now()}`,
+      subjectId: el("adm-unit-subj").value,
+      title: el("adm-unit-title").value.trim(),
+      subtitle: el("adm-unit-sub").value.trim(),
+      status: "published",
+    });
+    saveDb(db);
+    el("adm-unit-title").value = "";
+    el("adm-unit-sub").value = "";
+    loadAdminContent();
+    renderPath();
+  });
+
+  el("admin-lesson-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    db.lessons.push({
+      id: `lesson-${Date.now()}`,
+      unitId: el("adm-lesson-unit").value,
+      title: el("adm-lesson-title").value.trim(),
+      status: "published",
+      exercises: [],
+    });
+    saveDb(db);
+    el("adm-lesson-title").value = "";
+    loadAdminContent();
+    renderPath();
+  });
+
+  function addChoiceField(value = "") {
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:6px;align-items:center;";
+    row.innerHTML = `
+      <input class="duo-input adm-choice-input" placeholder="خيار إجابة" value="${value}" />
+      <button type="button" class="btn-outline" title="حذف الخيار">✕</button>
+    `;
+    row.querySelector("button").addEventListener("click", () => row.remove());
+    el("adm-choices-container").appendChild(row);
+  }
+
+  function resetChoiceFields() {
+    el("adm-choices-container").innerHTML = "";
+    addChoiceField();
+    addChoiceField();
+  }
+
+  el("adm-add-choice-btn").addEventListener("click", () => addChoiceField());
+  resetChoiceFields();
+
+  el("admin-exercise-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const lesson = db.lessons.find((l) => l.id === el("adm-ex-lesson").value);
+    if (!lesson) return;
+    const choices = Array.from(document.querySelectorAll(".adm-choice-input"))
+      .map((inp) => inp.value.trim())
+      .filter(Boolean);
+    lesson.exercises.push({
+      id: `ex-${Date.now()}`,
+      type: el("adm-ex-type").value,
+      prompt: el("adm-ex-prompt").value.trim(),
+      codeLang: el("adm-ex-code-lang").value,
+      codeSnippet: el("adm-ex-code").value,
+      choices,
+      correctAnswer: el("adm-ex-answer").value.trim(),
+      explanation: el("adm-ex-expl").value.trim(),
+    });
+    saveDb(db);
+    el("adm-ex-prompt").value = "";
+    el("adm-ex-code-lang").value = "none";
+    el("adm-ex-code").value = "";
+    el("adm-code-preview").textContent = "";
+    el("admin-code-studio").classList.add("hidden");
+    resetChoiceFields();
+    el("adm-ex-answer").value = "";
+    el("adm-ex-expl").value = "";
+    loadAdminContent();
+  });
+
+  // Auth handlers
+  el("tab-login").addEventListener("click", () => {
+    authMode = "login";
+    el("tab-login").classList.add("active");
+    el("tab-signup").classList.remove("active");
+    el("auth-name").classList.add("hidden");
+    el("auth-submit-btn").value = "دخول";
+    showAlert("");
+  });
+
+  el("tab-signup").addEventListener("click", () => {
+    authMode = "signup";
+    el("tab-signup").classList.add("active");
+    el("tab-login").classList.remove("active");
+    el("auth-name").classList.remove("hidden");
+    el("auth-submit-btn").value = "إنشاء حساب";
+    showAlert("");
+  });
+
+  async function enterSupabaseSession(authUser) {
+    await loadRemoteData(authUser);
+    renderHeader();
+    if (adminViewRequested && currentUser.role === "admin") {
+      loadAdminContent();
+      switchTab("admin");
+      return;
+    }
+    enterApp();
+  }
+
+  el("auth-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = el("auth-email").value.trim().toLowerCase();
+    const password = el("auth-password").value;
+    showAlert("");
+    try {
+      if (authMode === "signup") {
+        const name = el("auth-name").value.trim() || email.split("@")[0];
+        if (password.length < 6) return showAlert("كلمة المرور يجب أن تكون 6 أحرف على الأقل.");
+        const result = failOnError(await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            data: { full_name: name },
+            emailRedirectTo: window.location.href,
+          },
+        }));
+        if (!result.session) {
+          showAlert("تم إنشاء الحساب. افتح رسالة التحقق في بريدك الإلكتروني ثم سجّل الدخول.");
+          return;
+        }
+        await enterSupabaseSession(result.user);
+      } else if (authMode === "recovery") {
+        const result = failOnError(await supabase.auth.updateUser({ password }));
+        history.replaceState({}, "", window.location.pathname);
+        await enterSupabaseSession(result.user);
+      } else {
+        const result = failOnError(await supabase.auth.signInWithPassword({ email, password }));
+        await enterSupabaseSession(result.user);
+      }
+    } catch (error) {
+      showAlert(`تعذر تسجيل الدخول: ${error.message}`);
+    }
+  });
+
+  el("google-btn").addEventListener("click", async () => {
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: window.location.href },
+      });
+      if (error) throw error;
+    } catch (error) {
+      showAlert(`تعذر بدء تسجيل الدخول عبر Google: ${error.message}`);
+    }
+  });
+
+  el("forgot-password-link").addEventListener("click", async (e) => {
+    e.preventDefault();
+    const email = el("auth-email").value.trim().toLowerCase();
+    if (!email) return showAlert("أدخل بريدك الإلكتروني أولًا.");
+    try {
+      failOnError(await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}${window.location.pathname}`,
+      }));
+      showAlert("إذا كان البريد مسجلًا، ستصلك رسالة لإعادة تعيين كلمة المرور.");
+    } catch (error) {
+      showAlert(`تعذر إرسال رسالة الاستعادة: ${error.message}`);
+    }
+  });
+
+  el("logout-btn").addEventListener("click", async () => {
+    try {
+      failOnError(await supabase.auth.signOut());
+      currentUser = null;
+      activeTab = null;
+      tabHistory.length = 0;
+      remoteSnapshot = null;
+      db = { settings: { dailyChallengeLimit: 5 }, users: [], subjects: [], units: [], lessons: [], progress: {}, popups: [] };
+      renderHeader();
+    } catch (error) {
+      showAlert(`تعذر تسجيل الخروج: ${error.message}`);
+    }
+  });
+
+  document.querySelectorAll("#main-nav .nav-pill[data-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  });
+
+  function enterApp() {
+    renderHeader();
+    renderPath();
+    renderSubjects();
+    switchTab("path");
+    checkActivePopups();
+  }
+
+  function showPasswordRecoveryForm() {
+    passwordRecoveryPending = true;
+    currentUser = null;
+    renderHeader();
+    authMode = "recovery";
+    el("auth-heading").textContent = "تعيين كلمة مرور جديدة";
+    el("auth-name").classList.add("hidden");
+    el("auth-password").value = "";
+    el("auth-password").placeholder = "كلمة المرور الجديدة";
+    el("auth-submit-btn").value = "حفظ كلمة المرور";
+    el("auth-tabs").classList.add("hidden");
+    el("forgot-password-link").classList.add("hidden");
+    document.querySelector(".social-account-container").classList.add("hidden");
+  }
+
+  supabase.auth.onAuthStateChange((event) => {
+    if (event === "PASSWORD_RECOVERY") showPasswordRecoveryForm();
+  });
+
+  async function initialize() {
+    renderHeader();
+    try {
+      const result = failOnError(await supabase.auth.getSession());
+      if (result.session && (window.location.hash.includes("type=recovery") || passwordRecoveryPending)) {
+        showPasswordRecoveryForm();
+      } else if (result.session) {
+        await enterSupabaseSession(result.session.user);
+      }
+    } catch (error) {
+      showAlert(`تعذر الاتصال بـ Supabase: ${error.message}`);
+    }
+  }
+
+  initialize();
+})();

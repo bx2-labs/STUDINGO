@@ -1,0 +1,552 @@
+{
+  "users": [
+    {
+      "id": "user-admin",
+      "name": "مشرف المنصة",
+      "email": "admin@studingo.local",
+      "passwordHash": "f3fb8895cccf245199ba37b21e86c7d3:0c4455e1af4a74075bd1b62ba4e9fa4ac15ba37461b01e893dd7a6181a272dc936b4eb9f71afadba1d900ae6b6eb7c0dd41c51c40a87410ddc007238f5cbe1a7",
+      "role": "admin",
+      "provider": "local",
+      "dailyGoalMinutes": 15,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 12,
+      "xp": 450,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-student",
+      "name": "طالب تجريبي",
+      "email": "student@studingo.local",
+      "passwordHash": "aeaf5dc5396828216cc08d61479fff9b:b445060953e50c5144650d73b957293b83511356e059c876dbc2acb3725ee2904c8e5574c1fe88fdff4f9246473d92060a86a89f91caa0362f984f0a715eaa57",
+      "role": "student",
+      "provider": "local",
+      "dailyGoalMinutes": 10,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 5,
+      "xp": 120,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-cbe74cea",
+      "name": "طالب اختبار",
+      "email": "test.1796764407043@studingo.local",
+      "passwordHash": "5ff25daf3540f3f08706562c31c2c50a:b153bd249decb12c980abadea78d2adff190717ec17fe00c6636531b89e81ebb4445e6f82eefafbec0d48f02c061896b8d91b50891159056bdf8703d8e631548",
+      "role": "student",
+      "provider": "local",
+      "dailyGoalMinutes": 20,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 30,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-be00d807",
+      "name": "Google User",
+      "email": "g.1796764407323@gmail.com",
+      "passwordHash": "",
+      "role": "student",
+      "provider": "google",
+      "dailyGoalMinutes": 10,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 0,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-0b24c2bb",
+      "name": "طالب اختبار",
+      "email": "test.1796765066280@studingo.local",
+      "passwordHash": "96b9ba5e17d8613de2c79355c7462436:7d401c9d23df404ad882563f72cf8eadb3d03e44213b002da7b76bee10f5f94da633954a8830b5b09f04b9494ffa440c2dba70114aa15e94dc77726610145bb2",
+      "role": "student",
+      "provider": "local",
+      "dailyGoalMinutes": 20,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 30,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-d5808b8c",
+      "name": "Google User",
+      "email": "g.1796765066477@gmail.com",
+      "passwordHash": "",
+      "role": "student",
+      "provider": "google",
+      "dailyGoalMinutes": 10,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 0,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-4b50d53b",
+      "name": "طالب اختبار",
+      "email": "test.1796766329921@studingo.local",
+      "passwordHash": "8e62d4d1c45bdd2ac9007e9a3e3aeece:bfa568cd4a8dee6ca762d5f3db1a8d9569b97e1cd30afdce5382de4811ec5996f5c0a037de119fca06edac034500704a66f6cffb51a1ca5118efa3998287d4a2",
+      "role": "student",
+      "provider": "local",
+      "dailyGoalMinutes": 20,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 30,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-155039f2",
+      "name": "Google User",
+      "email": "g.1796766330155@gmail.com",
+      "passwordHash": "",
+      "role": "student",
+      "provider": "google",
+      "dailyGoalMinutes": 10,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 0,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-45797c68",
+      "name": "طالب اختبار",
+      "email": "test.1796766719131@studingo.local",
+      "passwordHash": "f70a67c2d42ba0231a97b0bb7d5ecd07:4e4d8098d8b79b64a9acc99038746772b09cf2c120c54939fa5bc4b9f6a25a736273029c52ea488643b15913694d604106b77450cada27f3df794751bb03e857",
+      "role": "student",
+      "provider": "local",
+      "dailyGoalMinutes": 20,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 30,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-812fa4ba",
+      "name": "Google User",
+      "email": "g.1796766719261@gmail.com",
+      "passwordHash": "",
+      "role": "student",
+      "provider": "google",
+      "dailyGoalMinutes": 10,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 0,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-8afc5ecb",
+      "name": "طالب اختبار",
+      "email": "test.1796768833815@studingo.local",
+      "passwordHash": "9e7e0329addea52fce6333242d154465:66c3e83e89a6f7b37cb802002256396ab818944c7681ecc4bbf3b871a1383ba2e8b076c6ceaf34821665d6a96421c26ba4562936b549617e77a4ecd0a8b2b64a",
+      "role": "student",
+      "provider": "local",
+      "dailyGoalMinutes": 20,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 30,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-1510303a",
+      "name": "Google User",
+      "email": "g.1796768834060@gmail.com",
+      "passwordHash": "",
+      "role": "student",
+      "provider": "google",
+      "dailyGoalMinutes": 10,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 0,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-137f5da2",
+      "name": "طالب اختبار",
+      "email": "test.1796773888018@studingo.local",
+      "passwordHash": "4f018e2e163c217868d52cf85dd0a4e2:9e743831c616938872c09fbd29e0462c662eb5914822e5a2bf9c02b386540bbe5e98871b65f7ed11950e30a4db04e3b63221fc0cdf42edde9c27040c40cb62d4",
+      "role": "student",
+      "provider": "local",
+      "dailyGoalMinutes": 20,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 30,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-9f3ec760",
+      "name": "Google User",
+      "email": "g.1796773888204@gmail.com",
+      "passwordHash": "",
+      "role": "student",
+      "provider": "google",
+      "dailyGoalMinutes": 10,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 0,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-6912c201",
+      "name": "طالب اختبار",
+      "email": "test.1796774009982@studingo.local",
+      "passwordHash": "1f1e2438758ee7e530a16e9282407dda:a43594c9966fb292ff60e94498670d2db9ce8ad1300d8f8570aa915619e26a0b5220b12233276af24b9e255871476e341a551b3a33c4bcf546761a5cb35c572e",
+      "role": "student",
+      "provider": "local",
+      "dailyGoalMinutes": 20,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 30,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-53f82c53",
+      "name": "Google User",
+      "email": "g.1796774010157@gmail.com",
+      "passwordHash": "",
+      "role": "student",
+      "provider": "google",
+      "dailyGoalMinutes": 10,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 0,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-dc0f9a1f",
+      "name": "طالب اختبار",
+      "email": "test.1796774099913@studingo.local",
+      "passwordHash": "5b9ea5dbb2767b47794c47e3bb58e077:c7aab76d757327cf540316255fbea220b60cd05e97c2a793c5e01514f76eb9aff055b446479894526f72561b8784b43d931c259df20e1d6a7a6e095383c71e46",
+      "role": "student",
+      "provider": "local",
+      "dailyGoalMinutes": 20,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 30,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-c815e2f2",
+      "name": "Google User",
+      "email": "g.1796774100128@gmail.com",
+      "passwordHash": "",
+      "role": "student",
+      "provider": "google",
+      "dailyGoalMinutes": 10,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 0,
+      "hearts": 5,
+      "maxHearts": 5
+    }
+  ],
+  "sessions": {
+    "58ca531bb4a5d9f8a5ab624e8dd5324bb998747b0fe754a1": "user-cbe74cea",
+    "34963baa82f213a8074484eb81f1b4818206f084d2280377": "user-be00d807",
+    "ec46f9f1e1d465fb04d49782248c8f7a8ebc893e9d0d827d": "user-student",
+    "c47f95a5f1bf0043836e7e8f028c0b4347718e5a48d7eee0": "user-admin",
+    "3980fbad174854c4c928434dd5f603a917986f23f48612a2": "user-0b24c2bb",
+    "c43416e3f5ff8a34c50dc6fbaf0f187595371ab0f343fb4e": "user-d5808b8c",
+    "3ad75c5e366bbe5e843b4d5a2030f9e1d64b6ddf9154b755": "user-student",
+    "e78abe635630d708ff07f6ec94ff0746ed5bf27bb9191fb0": "user-admin",
+    "f9044f0acad4698bdcac24d157a192057a3020e777c9f900": "user-4b50d53b",
+    "7d203b0df5ffde147c2150b825d945e46f62b89e80bd4457": "user-155039f2",
+    "7e89875e83b0fd43dee1cfc158fb08276a29af16d1f2e37d": "user-student",
+    "b91081df590abaff6852ddc46415c23fc30dd77c5571109a": "user-admin",
+    "13e45c13c08b1d30056859e7d44033ef5ac690a4c04b43e2": "user-45797c68",
+    "5c1b8dba9684ed1a50798225166adc1f77eae904841f499c": "user-812fa4ba",
+    "a8bf4f0bc8c94fd38adfbd4e8e05fa8fb730fd5a6a712a2a": "user-student",
+    "02e59275fd09eedf8909ad53f7fd34c7949261ebc1061e28": "user-admin",
+    "5085e39af81c996ebf545826f8ff9cf5925284f27311231c": "user-8afc5ecb",
+    "c441187c688460123c4619dbd53500dd7cc1870efc7467fc": "user-1510303a",
+    "a042f86214950b2e444830bc128231602baf282c7268bd0a": "user-student",
+    "bc2bc0ebbac75f8e2070562816441486d87cdd5718e7915d": "user-admin",
+    "66f38dbf6a084ab928c2df7fcef33d235418aaa8e805f53e": "user-137f5da2",
+    "384d286fbfabc31308b2893f5736bfc370bc0a2815a9c902": "user-9f3ec760",
+    "e27b534d1a8d0c0486a1a11ab67dd7145876fa34edc2246f": "user-student",
+    "e6b583c66fd2d87a0b2dc915ce9de450eef8f94a8a35c93b": "user-admin",
+    "feeaffec413e860e3633f2828b8f68a89ef7fc884e667344": "user-6912c201",
+    "9b30a088ae536b1808ad90c851a6486a6d93dac75c6a4b2a": "user-53f82c53",
+    "9a4392a7a69bf1b5cab0e6b52844f306b3c9cf09ff6ea037": "user-student",
+    "5ab1722d7c158896d1aea00e864663ee3e6820e9e4e7c853": "user-admin",
+    "fcea540d18693bb2867701499d5ed8d9cd6671fc1da57837": "user-dc0f9a1f",
+    "d4d46b33b7225a39d20a57c73d2429b2aeed69a3d010f742": "user-c815e2f2",
+    "eb26fcd3420407ef484e865b275c186791b80ec5ff90d0fb": "user-student",
+    "a4a3b80f0f65383914721b62a8fb1efee94cdb2f374e8d55": "user-admin"
+  },
+  "subjects": [
+    {
+      "id": "subj-prog",
+      "title": "أساسيات البرمجة",
+      "description": "المتغيرات، الشروط، الحلقات، والدوال خطوة بخطوة",
+      "status": "published",
+      "order": 1
+    }
+  ],
+  "units": [
+    {
+      "id": "unit-1",
+      "subjectId": "subj-prog",
+      "title": "الوحدة ١: مدخل إلى البرمجة",
+      "subtitle": "المتغيرات، الطباعة، وأنواع البيانات",
+      "order": 1,
+      "status": "published"
+    }
+  ],
+  "lessons": [
+    {
+      "id": "lesson-1",
+      "unitId": "unit-1",
+      "title": "المتغيرات والطباعة",
+      "order": 1,
+      "status": "published",
+      "exercises": [
+        {
+          "id": "ex-1",
+          "type": "mcq",
+          "prompt": "ما الكلمة المفتاحية لتعريف متغير ثابت في JavaScript؟",
+          "choices": [
+            "let",
+            "const",
+            "var",
+            "static"
+          ],
+          "correctAnswer": "const",
+          "explanation": "تُستخدم const لتعريف متغير لا تتغير قيمته."
+        },
+        {
+          "id": "ex-2",
+          "type": "true_false",
+          "prompt": "الدالة console.log() تُستخدم لطباعة المخرجات في الطرفية.",
+          "choices": [
+            "صح",
+            "خطأ"
+          ],
+          "correctAnswer": "صح",
+          "explanation": "نعم، console.log() تطبع القيم في وحدة التحكم."
+        }
+      ]
+    },
+    {
+      "id": "lesson-2",
+      "unitId": "unit-1",
+      "title": "الشروط والحلقات",
+      "order": 2,
+      "status": "published",
+      "exercises": [
+        {
+          "id": "ex-3",
+          "type": "mcq",
+          "prompt": "أي جملة تُستخدم لاتخاذ قرار شرطي في البرمجة؟",
+          "choices": [
+            "for",
+            "if",
+            "while",
+            "return"
+          ],
+          "correctAnswer": "if",
+          "explanation": "جملة if تتحقق من شرط وتنفذ الكود إذا كان صحيحًا."
+        }
+      ]
+    }
+  ],
+  "progress": {
+    "user-student": {
+      "completedLessonIds": [
+        "lesson-1"
+      ],
+      "attempts": []
+    },
+    "user-admin": {
+      "completedLessonIds": [
+        "lesson-1"
+      ],
+      "attempts": []
+    },
+    "user-cbe74cea": {
+      "completedLessonIds": [
+        "lesson-1"
+      ],
+      "attempts": [
+        {
+          "lessonId": "lesson-1",
+          "exerciseId": "ex-1",
+          "isCorrect": true,
+          "timestamp": 1796764407310
+        }
+      ]
+    },
+    "user-be00d807": {
+      "completedLessonIds": [],
+      "attempts": []
+    },
+    "user-0b24c2bb": {
+      "completedLessonIds": [
+        "lesson-1"
+      ],
+      "attempts": [
+        {
+          "lessonId": "lesson-1",
+          "exerciseId": "ex-1",
+          "isCorrect": true,
+          "timestamp": 1796765066464
+        }
+      ]
+    },
+    "user-d5808b8c": {
+      "completedLessonIds": [],
+      "attempts": []
+    },
+    "user-4b50d53b": {
+      "completedLessonIds": [
+        "lesson-1"
+      ],
+      "attempts": [
+        {
+          "lessonId": "lesson-1",
+          "exerciseId": "ex-1",
+          "isCorrect": true,
+          "timestamp": 1796766330140
+        }
+      ]
+    },
+    "user-155039f2": {
+      "completedLessonIds": [],
+      "attempts": []
+    },
+    "user-45797c68": {
+      "completedLessonIds": [
+        "lesson-1"
+      ],
+      "attempts": [
+        {
+          "lessonId": "lesson-1",
+          "exerciseId": "ex-1",
+          "isCorrect": true,
+          "timestamp": 1796766719251
+        }
+      ]
+    },
+    "user-812fa4ba": {
+      "completedLessonIds": [],
+      "attempts": []
+    },
+    "user-8afc5ecb": {
+      "completedLessonIds": [
+        "lesson-1"
+      ],
+      "attempts": [
+        {
+          "lessonId": "lesson-1",
+          "exerciseId": "ex-1",
+          "isCorrect": true,
+          "timestamp": 1796768834046
+        }
+      ]
+    },
+    "user-1510303a": {
+      "completedLessonIds": [],
+      "attempts": []
+    },
+    "user-137f5da2": {
+      "completedLessonIds": [
+        "lesson-1"
+      ],
+      "attempts": [
+        {
+          "lessonId": "lesson-1",
+          "exerciseId": "ex-1",
+          "isCorrect": true,
+          "timestamp": 1796773888168
+        }
+      ]
+    },
+    "user-9f3ec760": {
+      "completedLessonIds": [],
+      "attempts": []
+    },
+    "user-6912c201": {
+      "completedLessonIds": [
+        "lesson-1"
+      ],
+      "attempts": [
+        {
+          "lessonId": "lesson-1",
+          "exerciseId": "ex-1",
+          "isCorrect": true,
+          "timestamp": 1796774010123
+        }
+      ]
+    },
+    "user-53f82c53": {
+      "completedLessonIds": [],
+      "attempts": []
+    },
+    "user-dc0f9a1f": {
+      "completedLessonIds": [
+        "lesson-1"
+      ],
+      "attempts": [
+        {
+          "lessonId": "lesson-1",
+          "exerciseId": "ex-1",
+          "isCorrect": true,
+          "timestamp": 1796774100098
+        }
+      ]
+    },
+    "user-c815e2f2": {
+      "completedLessonIds": [],
+      "attempts": []
+    }
+  }
+}
