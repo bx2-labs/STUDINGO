@@ -64,6 +64,17 @@ test("quiz feedback keeps success and wrong-answer messages separate", () => {
     text: "إجابة غير صحيحة. الصحيح: الخيار الثاني",
     explanation: "توضيح قديم",
   });
+  assert.deepEqual(getExerciseFeedback(exercise, true, { correct_message: "" }), {
+    text: "أحسنت! إجابة موفقة.",
+    explanation: "",
+  });
+  assert.deepEqual(getExerciseFeedback(exercise, false, {
+    wrong_explanation: "",
+    explanation: "",
+  }), {
+    text: "إجابة غير صحيحة. الصحيح: الخيار الثاني",
+    explanation: "راجع الفرق بين الخيارين.",
+  });
 });
 
 test("admin route leads to the authenticated dashboard and logo is served", async () => {

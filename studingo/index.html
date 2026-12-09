@@ -151,9 +151,11 @@
 
           <form id="admin-unit-form" class="stack-form">
             <h3>إضافة وحدة لمادة</h3>
-            <select id="adm-unit-subj" class="duo-input"></select>
+            <select id="adm-unit-subj" class="duo-input" required></select>
             <input id="adm-unit-title" class="duo-input" placeholder="عنوان الوحدة" required />
             <input id="adm-unit-sub" class="duo-input" placeholder="وصف الوحدة" />
+            <input id="adm-unit-id" type="hidden" />
+            <button id="adm-unit-cancel-edit" type="button" class="btn-outline hidden">إلغاء التعديل</button>
             <button type="submit" class="btn-duo">إضافة الوحدة</button>
           </form>
 
@@ -204,6 +206,7 @@
           </form>
         </div>
         <div id="admin-content-list" style="margin-top:20px;"></div>
+        <div id="admin-units-list" style="margin-top:20px;"></div>
         <div id="admin-lessons-list" style="margin-top:20px;"></div>
         <div class="card-box" style="margin-top:20px;">
           <h3>إدارة الإشعارات المنبثقة والحد اليومي</h3>

@@ -871,6 +871,21 @@
       )
       .join("");
 
+    el("admin-units-list").innerHTML = `<h3>الوحدات</h3>` + (db.units.length
+      ? db.units.map((unit) => `
+        <div class="admin-item">
+          <div>
+            <strong>${escapeHtml(unit.title)}</strong>
+            <span> — ${escapeHtml(db.subjects.find((subject) => subject.id === unit.subjectId)?.title || "بدون مادة")}</span>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn-outline" data-edit-unit="${escapeHtml(unit.id)}">تعديل</button>
+            <button class="btn-outline" data-del-unit="${escapeHtml(unit.id)}">حذف</button>
+          </div>
+        </div>
+      `).join("")
+      : `<div class="empty-state">لا توجد وحدات بعد.</div>`);
+
     el("admin-lessons-list").innerHTML = `<h3>الدروس والتحديات (مسودة / معاينة / نشر)</h3>` + db.lessons
       .map(
         (l) => `
@@ -902,6 +917,42 @@
         </div>`
       )
       .join("");
+
+    el("admin-units-list").querySelectorAll("[data-edit-unit]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const unit = db.units.find((item) => item.id === btn.dataset.editUnit);
+        if (!unit) return;
+
+        el("adm-unit-id").value = unit.id;
+        el("adm-unit-subj").value = unit.subjectId;
+        el("adm-unit-title").value = unit.title;
+        el("adm-unit-sub").value = unit.subtitle || "";
+        el("adm-unit-cancel-edit").classList.remove("hidden");
+        el("admin-unit-form").querySelector("h3").textContent = "تعديل الوحدة";
+        el("admin-unit-form").querySelector('button[type="submit"]').textContent = "حفظ التعديلات";
+        el("admin-unit-form").scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+    el("admin-units-list").querySelectorAll("[data-del-unit]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const unit = db.units.find((item) => item.id === btn.dataset.delUnit);
+        if (!unit) return;
+
+        const lessons = db.lessons.filter((lesson) => lesson.unitId === unit.id);
+        const exerciseCount = lessons.reduce((count, lesson) => count + (lesson.exercises || []).length, 0);
+        const warning = lessons.length
+          ? `سيؤدي حذف الوحدة «${unit.title}» إلى حذف ${lessons.length} درس و${exerciseCount} سؤال تابع لها. هل تريد المتابعة؟`
+          : `هل تريد حذف الوحدة «${unit.title}»؟`;
+        if (!window.confirm(warning)) return;
+
+        db.units = db.units.filter((item) => item.id !== unit.id);
+        db.lessons = db.lessons.filter((lesson) => lesson.unitId !== unit.id);
+        if (el("adm-unit-id").value === unit.id) resetUnitForm();
+        saveDb(db);
+        loadAdminContent();
+        renderPath();
+      });
+    });
 
     el("admin-lessons-list").querySelectorAll("[data-preview-lesson]").forEach((btn) => {
       btn.addEventListener("click", () => startLesson(btn.dataset.previewLesson, true));
@@ -1023,18 +1074,37 @@
     renderSubjects();
   });
 
+  function resetUnitForm() {
+    el("admin-unit-form").reset();
+    el("adm-unit-id").value = "";
+    el("adm-unit-cancel-edit").classList.add("hidden");
+    el("admin-unit-form").querySelector("h3").textContent = "إضافة وحدة لمادة";
+    el("admin-unit-form").querySelector('button[type="submit"]').textContent = "إضافة الوحدة";
+  }
+
+  el("adm-unit-cancel-edit").addEventListener("click", resetUnitForm);
+
   el("admin-unit-form").addEventListener("submit", (e) => {
     e.preventDefault();
-    db.units.push({
-      id: `unit-${Date.now()}`,
+    const unitId = el("adm-unit-id").value;
+    const unitData = {
       subjectId: el("adm-unit-subj").value,
       title: el("adm-unit-title").value.trim(),
       subtitle: el("adm-unit-sub").value.trim(),
-      status: "published",
-    });
+    };
+    const existingUnit = unitId && db.units.find((unit) => unit.id === unitId);
+    if (existingUnit) {
+      Object.assign(existingUnit, unitData);
+    } else {
+      db.units.push({
+        id: `unit-${Date.now()}`,
+        ...unitData,
+        status: "published",
+        order: db.units.length + 1,
+      });
+    }
     saveDb(db);
-    el("adm-unit-title").value = "";
-    el("adm-unit-sub").value = "";
+    resetUnitForm();
     loadAdminContent();
     renderPath();
   });

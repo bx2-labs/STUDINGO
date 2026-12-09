@@ -145,7 +145,8 @@ select id, name, selected_subject_ids, streak, xp, avatar
 from public.profiles;
 
 create or replace view public.exercise_questions as
-select e.id, e.lesson_id, e.type, e.prompt, e.code_lang, e.code_snippet, e.choices, e.explanation, e.sort_order
+select e.id, e.lesson_id, e.type, e.prompt, e.code_lang, e.code_snippet, e.choices, e.explanation, e.sort_order,
+       e.correct_message, e.wrong_explanation
 from public.exercises e
 join public.lessons l on l.id = e.lesson_id
 join public.units u on u.id = l.unit_id

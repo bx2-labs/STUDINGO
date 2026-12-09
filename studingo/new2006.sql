@@ -11,6 +11,16 @@ update public.exercises
 set wrong_explanation = explanation
 where wrong_explanation = '' and explanation <> '';
 
+create or replace view public.exercise_questions as
+select e.id, e.lesson_id, e.type, e.prompt, e.code_lang, e.code_snippet, e.choices, e.explanation, e.sort_order,
+       e.correct_message, e.wrong_explanation
+from public.exercises e
+join public.lessons l on l.id = e.lesson_id
+join public.units u on u.id = l.unit_id
+join public.subjects s on s.id = u.subject_id
+where l.status = 'published' and u.status = 'published' and s.status = 'published';
+grant select on public.exercise_questions to authenticated;
+
 -- Profile/admin updates from the previous incremental release.
 alter table public.profiles
   add column if not exists name_changed_at timestamptz;

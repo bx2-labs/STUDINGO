@@ -122,13 +122,16 @@ function getExerciseFeedback(exercise, isCorrect, result) {
   const correctAnswer = result && result.correct_answer !== undefined
     ? getCorrectAnswer({ choices: exercise.choices, correctAnswer: result.correct_answer })
     : getCorrectAnswer(exercise);
+  const correctMessage = result?.correct_message || exercise.correctMessage || "";
+  const wrongExplanation =
+    result?.wrong_explanation || result?.explanation || exercise.wrongExplanation || exercise.explanation || "";
   return {
     text: isCorrect
-      ? result?.correct_message ?? exercise.correctMessage ?? ""
+      ? correctMessage
       : `إجابة غير صحيحة. الصحيح: ${correctAnswer}`,
     explanation: isCorrect
       ? ""
-      : result?.wrong_explanation ?? result?.explanation ?? exercise.wrongExplanation ?? exercise.explanation ?? "",
+      : wrongExplanation,
   };
 }
 
