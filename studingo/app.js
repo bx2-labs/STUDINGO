@@ -576,48 +576,58 @@
     let html = "";
     for (const subj of activeSubjects) {
       const units = db.units.filter((u) => u.subjectId === subj.id && u.status === "published");
+      html += `
+        <details class="subject-accordion">
+          <summary class="unit-banner">
+            <h1>${subj.title}</h1>
+            <span class="subject-accordion-arrow" aria-hidden="true">«</span>
+          </summary>
+          <div class="subject-units">
+      `;
       if (units.length === 0) {
-        html += `<div class="empty-state"><h3>${subj.title}</h3><p>لا توجد وحدات منشورة بعد.</p></div>`;
-        continue;
-      }
-      for (const unit of units) {
-        const lessons = db.lessons.filter((l) => l.unitId === unit.id && l.status === "published");
-        html += `
-          <div class="unit-banner">
-            <h1>${subj.title} — ${unit.title}</h1>
-            <p>${unit.subtitle}</p>
-          </div>
-          <div class="path-list" style="margin-bottom:28px;">
-        `;
-        if (lessons.length === 0) {
-          html += `<div class="empty-state">لا توجد دروس في هذه الوحدة بعد.</div>`;
-        } else {
-          let unlockedNext = true;
-          lessons.forEach((lesson, idx) => {
-            const isDone = prog.completedLessonIds.includes(lesson.id);
-            let status = "locked";
-            if (isDone) {
-              status = "completed";
-              unlockedNext = true;
-            } else if (unlockedNext) {
-              status = "current";
-              unlockedNext = false;
-            }
-            const icon = `<span class="lesson-symbol" aria-hidden="true">&lt;/&gt;</span>`;
-            const completeBadge = status === "completed"
-              ? `<span class="lesson-complete-badge" aria-hidden="true">✓</span>`
-              : "";
-            const statusLabel = status === "completed" ? "مكتمل" : status === "current" ? "الدرس الحالي" : "مقفل";
-            html += `
-              <div class="lesson-node-wrap">
-                <button class="lesson-node ${status}" data-lesson-id="${lesson.id}" aria-label="الدرس ${escapeHtml(lesson.title)} - ${statusLabel}" ${status === "locked" ? "disabled" : ""}>${icon}${completeBadge}</button>
-                <span class="lesson-label">${idx + 1}. ${lesson.title}</span>
-              </div>
-            `;
-          });
+        html += `<div class="empty-state"><p>لا توجد وحدات منشورة بعد.</p></div>`;
+      } else {
+        for (const unit of units) {
+          const lessons = db.lessons.filter((l) => l.unitId === unit.id && l.status === "published");
+          html += `
+            <div class="unit-divider"><span>${unit.title}</span></div>
+            ${unit.subtitle ? `<p class="unit-subtitle">${unit.subtitle}</p>` : ""}
+            <div class="path-list" style="margin-bottom:28px;">
+          `;
+          if (lessons.length === 0) {
+            html += `<div class="empty-state">لا توجد دروس في هذه الوحدة بعد.</div>`;
+          } else {
+            let unlockedNext = true;
+            lessons.forEach((lesson, idx) => {
+              const isDone = prog.completedLessonIds.includes(lesson.id);
+              let status = "locked";
+              if (isDone) {
+                status = "completed";
+                unlockedNext = true;
+              } else if (unlockedNext) {
+                status = "current";
+                unlockedNext = false;
+              }
+              const icon = `<span class="lesson-symbol" aria-hidden="true">&lt;/&gt;</span>`;
+              const completeBadge = status === "completed"
+                ? `<span class="lesson-complete-badge" aria-hidden="true">✓</span>`
+                : "";
+              const statusLabel = status === "completed" ? "مكتمل" : status === "current" ? "الدرس الحالي" : "مقفل";
+              html += `
+                <div class="lesson-node-wrap">
+                  <button class="lesson-node ${status}" data-lesson-id="${lesson.id}" aria-label="الدرس ${escapeHtml(lesson.title)} - ${statusLabel}" ${status === "locked" ? "disabled" : ""}>${icon}${completeBadge}</button>
+                  <span class="lesson-label">${idx + 1}. ${lesson.title}</span>
+                </div>
+              `;
+            });
+          }
+          html += `</div>`;
         }
-        html += `</div>`;
       }
+      html += `
+          </div>
+        </details>
+      `;
     }
     container.innerHTML = html;
     container.querySelectorAll(".lesson-node:not(:disabled)").forEach((btn) => {
