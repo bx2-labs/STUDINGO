@@ -7,7 +7,11 @@ if (!window.supabase || typeof window.supabase.createClient !== "function") {
   throw new Error("تعذر تحميل مكتبة Supabase.");
 }
 
+const fetchWithoutCache = (input, init = {}) =>
+  window.fetch(input, { ...init, cache: "no-store" });
+
 window.STUDINGO_SUPABASE = window.supabase.createClient(
   window.STUDINGO_CONFIG.SUPABASE_URL,
-  window.STUDINGO_CONFIG.SUPABASE_ANON_KEY
+  window.STUDINGO_CONFIG.SUPABASE_ANON_KEY,
+  { global: { fetch: fetchWithoutCache } }
 );

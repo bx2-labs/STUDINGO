@@ -319,6 +319,134 @@
       "xp": 0,
       "hearts": 5,
       "maxHearts": 5
+    },
+    {
+      "id": "user-3f23911c",
+      "name": "طالب اختبار",
+      "email": "test.1796776485354@studingo.local",
+      "passwordHash": "29a34584e17ffa7bdb504482b4dc33f7:0a23cfc0ce58c84c4e04a3dda57f7779dcf81c664747fb8e4934e0f73f93165a0285e8f81d337129e8299398b2918834319ec6f62b9c3e7b7d64f9234833eeef",
+      "role": "student",
+      "provider": "local",
+      "dailyGoalMinutes": 20,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 30,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-a3a3b068",
+      "name": "Google User",
+      "email": "g.1796776485565@gmail.com",
+      "passwordHash": "",
+      "role": "student",
+      "provider": "google",
+      "dailyGoalMinutes": 10,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 0,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-156772cc",
+      "name": "طالب اختبار",
+      "email": "test.1796776663932@studingo.local",
+      "passwordHash": "d3a0ef8a85f8474fb11e22bf62bf4981:85c034fffca93743ff0873d6b17aef5f1ee2a866b69e8a32e500af864e4bce9ea210b10cd9d3dd5d7ce37b5323f5cef9824d0e4a290e8337fb57b17a0e76ce89",
+      "role": "student",
+      "provider": "local",
+      "dailyGoalMinutes": 20,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 30,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-a825887d",
+      "name": "Google User",
+      "email": "g.1796776664046@gmail.com",
+      "passwordHash": "",
+      "role": "student",
+      "provider": "google",
+      "dailyGoalMinutes": 10,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 0,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-4832878c",
+      "name": "طالب اختبار",
+      "email": "test.1796776854514@studingo.local",
+      "passwordHash": "ad0d8d1d577efda9da946d05a49a2369:0db352e4d72e912269271eb4fb259376471c8674a3fd308d1247146c5daaf28c47238bcc71dd3d079657bbe767c11bc41010f4bf9a17151d5fc6687a72569646",
+      "role": "student",
+      "provider": "local",
+      "dailyGoalMinutes": 20,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 30,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-c738d54f",
+      "name": "Google User",
+      "email": "g.1796776854745@gmail.com",
+      "passwordHash": "",
+      "role": "student",
+      "provider": "google",
+      "dailyGoalMinutes": 10,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 0,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-b56bfe2f",
+      "name": "طالب اختبار",
+      "email": "test.1796776940815@studingo.local",
+      "passwordHash": "3b617c3d0aa4df5be13181e6f1560b54:7ce8a367b39e776332db0f0af2b9d1d709d6a82a2fc8353732618d00fd4429010c8b8257064d62e95862a0b7a3d4b5c3cc887e566680f82f096ab103be19a0db",
+      "role": "student",
+      "provider": "local",
+      "dailyGoalMinutes": 20,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 30,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-6a47106a",
+      "name": "Google User",
+      "email": "g.1796776940911@gmail.com",
+      "passwordHash": "",
+      "role": "student",
+      "provider": "google",
+      "dailyGoalMinutes": 10,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 0,
+      "hearts": 5,
+      "maxHearts": 5
     }
   ],
   "sessions": {
@@ -357,7 +485,23 @@
     "e264a5f18ef0b58d656ac835e560c8e356a6bd150c1b77b6": "user-3ef52033",
     "b4d377f3f9f1c19c4e82f554156b33d2d88c1d6fcd052c89": "user-6576e406",
     "1bc284836b85c31bdeb092c88b15a308f9ab87c85744f8fb": "user-student",
-    "6ec6c648f68385cd6695533e707ee32d6b6b211f23fc8b9e": "user-admin"
+    "6ec6c648f68385cd6695533e707ee32d6b6b211f23fc8b9e": "user-admin",
+    "7fd539b2b87d6d5ddbcc1e2b6fda71333f94a4fc8b66df0f": "user-3f23911c",
+    "bfe7e7fb3f290ce6709f994f4311f3e22cc44eba981fe18b": "user-a3a3b068",
+    "cac24c81c276414125c95ee8b2d4a9a9732b256173cacf36": "user-student",
+    "b384812b6cafc8a429b6f0ae0c830b9b2a85dcad6da5df47": "user-admin",
+    "bc640512cb61ee051e40913eef4edd0ae814b8f328c7afe7": "user-156772cc",
+    "7c3c87e28e0cc3defaacdffeb3a9bc1e99a00ca6453a853f": "user-a825887d",
+    "64ec6eebdb1b24198f4031d800f699c89101e75edcb92fa6": "user-student",
+    "8a90c7630ab92cbb7bb60183c9809c8248e2aa6a1e5806a5": "user-admin",
+    "c9c77408bcf7bebdc7040d702db1038ecdd2d9299aed8663": "user-4832878c",
+    "38166a6e284fd338995a088e578ab1fc04d042e19263e1d1": "user-c738d54f",
+    "00f819b486ce565e7ef87a75585b1e454acd8b186f992d8d": "user-student",
+    "8a2d5275728baff37d6f1239b4a08c7eb2060e5ae701cbc6": "user-admin",
+    "e882164114653c2d2f53648f7ad6f6beffea46a2c071b541": "user-b56bfe2f",
+    "09e85979a610366e271393f58645d901c2a2863c8eb317f6": "user-6a47106a",
+    "466b59583605f4e4bbb449f6f7d5d1339b516ba06b7ae0e5": "user-student",
+    "e45fb7e76d52b60d802ffeca3386b05c7aabbcaa18a4644e": "user-admin"
   },
   "subjects": [
     {
@@ -598,6 +742,74 @@
       ]
     },
     "user-6576e406": {
+      "completedLessonIds": [],
+      "attempts": []
+    },
+    "user-3f23911c": {
+      "completedLessonIds": [
+        "lesson-1"
+      ],
+      "attempts": [
+        {
+          "lessonId": "lesson-1",
+          "exerciseId": "ex-1",
+          "isCorrect": true,
+          "timestamp": 1796776485533
+        }
+      ]
+    },
+    "user-a3a3b068": {
+      "completedLessonIds": [],
+      "attempts": []
+    },
+    "user-156772cc": {
+      "completedLessonIds": [
+        "lesson-1"
+      ],
+      "attempts": [
+        {
+          "lessonId": "lesson-1",
+          "exerciseId": "ex-1",
+          "isCorrect": true,
+          "timestamp": 1796776664032
+        }
+      ]
+    },
+    "user-a825887d": {
+      "completedLessonIds": [],
+      "attempts": []
+    },
+    "user-4832878c": {
+      "completedLessonIds": [
+        "lesson-1"
+      ],
+      "attempts": [
+        {
+          "lessonId": "lesson-1",
+          "exerciseId": "ex-1",
+          "isCorrect": true,
+          "timestamp": 1796776854723
+        }
+      ]
+    },
+    "user-c738d54f": {
+      "completedLessonIds": [],
+      "attempts": []
+    },
+    "user-b56bfe2f": {
+      "completedLessonIds": [
+        "lesson-1"
+      ],
+      "attempts": [
+        {
+          "lessonId": "lesson-1",
+          "exerciseId": "ex-1",
+          "isCorrect": true,
+          "timestamp": 1796776940899
+        }
+      ]
+    },
+    "user-6a47106a": {
       "completedLessonIds": [],
       "attempts": []
     }

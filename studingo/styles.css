@@ -97,6 +97,43 @@ body {
   font-size: 0.95rem;
 }
 
+.install-app-btn {
+  border: 2px solid var(--duo-green-dark);
+  border-radius: 12px;
+  padding: 8px 12px;
+  background: var(--duo-green);
+  color: var(--duo-white);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.install-app-btn:hover {
+  background: var(--duo-green-dark);
+}
+
+.install-help {
+  position: relative;
+  max-width: 680px;
+  margin: 12px auto;
+  padding: 14px 48px 14px 16px;
+  border: 2px solid var(--duo-border);
+  border-radius: 14px;
+  background: var(--duo-bg);
+  line-height: 1.6;
+}
+
+.install-help button {
+  position: absolute;
+  inset-inline-end: 10px;
+  top: 10px;
+  border: 0;
+  background: transparent;
+  color: var(--duo-muted);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
 .stat-pill {
   display: flex;
   align-items: center;
@@ -782,6 +819,14 @@ body {
     justify-content: space-between;
     gap: 4px;
     font-size: 0.8rem;
+  }
+
+  .install-app-btn {
+    flex: 1 1 100%;
+  }
+
+  .install-help {
+    margin: 10px 12px;
   }
 
   .stat-pill {

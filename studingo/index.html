@@ -3,7 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#58cc02" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>Studingo — منصة التعلّم التفاعلية</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./images/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="./images/icon-192.png" />
   <script>
     window.STUDINGO_ADMIN_VIEW_REQUESTED = new URLSearchParams(window.location.search).get("view") === "admin";
     if (window.STUDINGO_ADMIN_VIEW_REQUESTED) {
@@ -29,7 +35,13 @@
       <div class="stat-pill" style="color:var(--duo-green-dark);" title="نقاط الخبرة">⚡ <span id="stat-xp">0</span></div>
       <div class="stat-pill stat-hearts" title="القلوب">❤️ <span id="stat-hearts">5</span></div>
     </div>
+    <button id="install-app-btn" class="install-app-btn hidden" type="button">تثبيت التطبيق</button>
   </header>
+
+  <div id="install-help" class="install-help hidden" role="status" aria-live="polite">
+    لإضافة Studingo إلى شاشة الهاتف، افتح قائمة المشاركة في المتصفح ثم اختر «إضافة إلى الشاشة الرئيسية».
+    <button id="install-help-close" type="button" aria-label="إغلاق">✕</button>
+  </div>
 
   <!-- RTL Slide-out Side Drawer -->
   <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
@@ -256,5 +268,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
   <script src="app.js"></script>
+  <script src="pwa.js"></script>
 </body>
 </html>

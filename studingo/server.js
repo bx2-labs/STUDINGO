@@ -12,14 +12,22 @@ const MIME = {
   ".css": "text/css; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
 };
 
+const NO_CACHE_HEADERS = {
+  "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+  "Pragma": "no-cache",
+  "Expires": "0",
+};
+
 function sendJson(res, status, data) {
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
+    ...NO_CACHE_HEADERS,
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
@@ -340,16 +348,19 @@ function createAppServer() {
     const relPath = urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");
     const filePath = path.join(ROOT, relPath);
     if (!filePath.startsWith(ROOT)) {
-      res.writeHead(403);
+      res.writeHead(403, NO_CACHE_HEADERS);
       return res.end("Forbidden");
     }
     fs.readFile(filePath, (err, data) => {
       if (err) {
-        res.writeHead(404);
+        res.writeHead(404, NO_CACHE_HEADERS);
         return res.end("Not Found");
       }
       const ext = path.extname(filePath);
-      res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
+      res.writeHead(200, {
+        "Content-Type": MIME[ext] || "application/octet-stream",
+        ...NO_CACHE_HEADERS,
+      });
       res.end(data);
     });
   });

@@ -24,12 +24,13 @@ async function req(path, options = {}) {
     headers: { "Content-Type": "application/json", ...(options.headers || {}) },
   });
   const data = await res.json().catch(() => ({}));
-  return { status: res.status, data };
+  return { status: res.status, data, headers: res.headers };
 }
 
 test("admin route leads to the authenticated dashboard and logo is served", async () => {
   const home = await fetch(`${baseUrl}/`);
   assert.equal(home.status, 200);
+  assert.match(home.headers.get("cache-control"), /no-store/);
   assert.match(await home.text(), /Studingo/);
 
   const dashboard = await fetch(`${baseUrl}/studach.html`);
@@ -47,6 +48,11 @@ test("admin route leads to the authenticated dashboard and logo is served", asyn
   const vercelConfig = JSON.parse(fs.readFileSync(path.join(__dirname, "vercel.json"), "utf8"));
   assert.equal(vercelConfig.cleanUrls, true);
   assert.equal(vercelConfig.public, undefined);
+  const rootVercelConfig = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "vercel.json"), "utf8"));
+  for (const config of [vercelConfig, rootVercelConfig]) {
+    const cacheHeader = config.headers[0].headers.find((header) => header.key === "Cache-Control");
+    assert.match(cacheHeader.value, /no-store/);
+  }
 
   const dashboardRoute = fs.readFileSync(path.join(__dirname, "studach.html"), "utf8");
   assert.match(dashboardRoute, /profile\.role !== "admin"/);
@@ -62,6 +68,34 @@ test("admin route leads to the authenticated dashboard and logo is served", asyn
   assert.equal(logo.status, 200);
   assert.match(logo.headers.get("content-type"), /image\/png/);
   assert.ok((await logo.arrayBuffer()).byteLength > 0);
+
+  const manifestResponse = await fetch(`${baseUrl}/manifest.webmanifest`);
+  assert.equal(manifestResponse.status, 200);
+  assert.match(manifestResponse.headers.get("content-type"), /application\/manifest\+json/);
+  const manifest = await manifestResponse.json();
+  assert.equal(manifest.display, "standalone");
+  assert.equal(manifest.start_url, "./index.html");
+  assert.ok(manifest.icons.some((icon) => icon.src === "./images/icon-512.png" && icon.sizes === "512x512"));
+
+  for (const iconPath of ["/images/icon-192.png", "/images/icon-512.png"]) {
+    const icon = await fetch(`${baseUrl}${iconPath}`);
+    assert.equal(icon.status, 200);
+    assert.match(icon.headers.get("content-type"), /image\/png/);
+  }
+
+  const serviceWorker = await fetch(`${baseUrl}/service-worker.js`);
+  assert.equal(serviceWorker.status, 200);
+  assert.match(serviceWorker.headers.get("content-type"), /javascript/);
+  const serviceWorkerSource = await serviceWorker.text();
+  assert.match(serviceWorkerSource, /cache:\s*"no-store"/);
+  assert.doesNotMatch(serviceWorkerSource, /cache\.(?:put|addAll)\(/);
+
+  const supabaseConfig = fs.readFileSync(path.join(__dirname, "supabase-config.js"), "utf8");
+  assert.match(supabaseConfig, /cache:\s*"no-store"/);
+
+  const pwaScript = fs.readFileSync(path.join(__dirname, "pwa.js"), "utf8");
+  assert.match(pwaScript, /updateViaCache:\s*"none"/);
+  assert.match(pwaScript, /registration\.update\(\)/);
 });
 
 test("signup, google login, plan update, and quiz flow", async () => {
@@ -71,6 +105,7 @@ test("signup, google login, plan update, and quiz flow", async () => {
     body: JSON.stringify({ name: "طالب اختبار", email, password: "Password123!" }),
   });
   assert.equal(signup.status, 201);
+  assert.match(signup.headers.get("cache-control"), /no-store/);
   const token = signup.data.token;
 
   const plan = await req("/api/me/plan", {
