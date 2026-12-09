@@ -1,12 +1,12 @@
 {
-  "name": "Studingo — منصة التعلّم التفاعلية",
+  "name": "Studingo",
   "short_name": "Studingo",
   "description": "منصة Studingo للتعلّم التفاعلي.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#58cc02",
+  "background_color": "#50a969",
+  "theme_color": "#50a969",
   "icons": [
     {
       "src": "./images/icon-192.png",

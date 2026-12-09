@@ -447,6 +447,38 @@
       "xp": 0,
       "hearts": 5,
       "maxHearts": 5
+    },
+    {
+      "id": "user-4af1f77a",
+      "name": "طالب اختبار",
+      "email": "test.1796777770155@studingo.local",
+      "passwordHash": "16088205c0aa984c47e2bb5396bbb8ed:ca4912aae6452542bcb0570f7d25d10e3af7bbd690d2f489c3a0affa547a23d1932bd6599a6045fcd86e5b6edeed2e1d5e9e22f13bb522d71c40d347b9f2c9cf",
+      "role": "student",
+      "provider": "local",
+      "dailyGoalMinutes": 20,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 30,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-ac528c91",
+      "name": "Google User",
+      "email": "g.1796777770364@gmail.com",
+      "passwordHash": "",
+      "role": "student",
+      "provider": "google",
+      "dailyGoalMinutes": 10,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 0,
+      "hearts": 5,
+      "maxHearts": 5
     }
   ],
   "sessions": {
@@ -501,7 +533,11 @@
     "e882164114653c2d2f53648f7ad6f6beffea46a2c071b541": "user-b56bfe2f",
     "09e85979a610366e271393f58645d901c2a2863c8eb317f6": "user-6a47106a",
     "466b59583605f4e4bbb449f6f7d5d1339b516ba06b7ae0e5": "user-student",
-    "e45fb7e76d52b60d802ffeca3386b05c7aabbcaa18a4644e": "user-admin"
+    "e45fb7e76d52b60d802ffeca3386b05c7aabbcaa18a4644e": "user-admin",
+    "e6a12b5c6b7854fdd1f0df3a1d884bf283aff6a6ece6a79e": "user-4af1f77a",
+    "8b892a44e80c4af0162379de623c31941a6176e8184f4ff6": "user-ac528c91",
+    "b5b78e9fa95c9027326e7a35358cec7e128522008e3910cf": "user-student",
+    "14e3ccf71e8965cc6178b9eaedc692b72670291df754c839": "user-admin"
   },
   "subjects": [
     {
@@ -810,6 +846,23 @@
       ]
     },
     "user-6a47106a": {
+      "completedLessonIds": [],
+      "attempts": []
+    },
+    "user-4af1f77a": {
+      "completedLessonIds": [
+        "lesson-1"
+      ],
+      "attempts": [
+        {
+          "lessonId": "lesson-1",
+          "exerciseId": "ex-1",
+          "isCorrect": true,
+          "timestamp": 1796777770333
+        }
+      ]
+    },
+    "user-ac528c91": {
       "completedLessonIds": [],
       "attempts": []
     }

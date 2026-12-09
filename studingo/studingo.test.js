@@ -74,6 +74,8 @@ test("admin route leads to the authenticated dashboard and logo is served", asyn
   assert.match(manifestResponse.headers.get("content-type"), /application\/manifest\+json/);
   const manifest = await manifestResponse.json();
   assert.equal(manifest.display, "standalone");
+  assert.equal(manifest.name, "Studingo");
+  assert.equal(manifest.background_color, "#50a969");
   assert.equal(manifest.start_url, "./index.html");
   assert.ok(manifest.icons.some((icon) => icon.src === "./images/icon-512.png" && icon.sizes === "512x512"));
 
