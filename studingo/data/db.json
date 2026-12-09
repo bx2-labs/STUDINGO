@@ -287,6 +287,38 @@
       "xp": 0,
       "hearts": 5,
       "maxHearts": 5
+    },
+    {
+      "id": "user-3ef52033",
+      "name": "طالب اختبار",
+      "email": "test.1796775735223@studingo.local",
+      "passwordHash": "e625cf57c24a454953b594508663ae75:8bccd590c5bfcb7eaf6ce42a50a7a8bd4d224762b3897af281d39227a640119ef0569e71123f441f2ec0cd47f0942fc81a1ad420a62a1ec74cafd0379deaf7d3",
+      "role": "student",
+      "provider": "local",
+      "dailyGoalMinutes": 20,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 30,
+      "hearts": 5,
+      "maxHearts": 5
+    },
+    {
+      "id": "user-6576e406",
+      "name": "Google User",
+      "email": "g.1796775735350@gmail.com",
+      "passwordHash": "",
+      "role": "student",
+      "provider": "google",
+      "dailyGoalMinutes": 10,
+      "selectedSubjectIds": [
+        "subj-prog"
+      ],
+      "streak": 1,
+      "xp": 0,
+      "hearts": 5,
+      "maxHearts": 5
     }
   ],
   "sessions": {
@@ -321,7 +353,11 @@
     "fcea540d18693bb2867701499d5ed8d9cd6671fc1da57837": "user-dc0f9a1f",
     "d4d46b33b7225a39d20a57c73d2429b2aeed69a3d010f742": "user-c815e2f2",
     "eb26fcd3420407ef484e865b275c186791b80ec5ff90d0fb": "user-student",
-    "a4a3b80f0f65383914721b62a8fb1efee94cdb2f374e8d55": "user-admin"
+    "a4a3b80f0f65383914721b62a8fb1efee94cdb2f374e8d55": "user-admin",
+    "e264a5f18ef0b58d656ac835e560c8e356a6bd150c1b77b6": "user-3ef52033",
+    "b4d377f3f9f1c19c4e82f554156b33d2d88c1d6fcd052c89": "user-6576e406",
+    "1bc284836b85c31bdeb092c88b15a308f9ab87c85744f8fb": "user-student",
+    "6ec6c648f68385cd6695533e707ee32d6b6b211f23fc8b9e": "user-admin"
   },
   "subjects": [
     {
@@ -545,6 +581,23 @@
       ]
     },
     "user-c815e2f2": {
+      "completedLessonIds": [],
+      "attempts": []
+    },
+    "user-3ef52033": {
+      "completedLessonIds": [
+        "lesson-1"
+      ],
+      "attempts": [
+        {
+          "lessonId": "lesson-1",
+          "exerciseId": "ex-1",
+          "isCorrect": true,
+          "timestamp": 1796775735329
+        }
+      ]
+    },
+    "user-6576e406": {
       "completedLessonIds": [],
       "attempts": []
     }

@@ -28,13 +28,25 @@ async function req(path, options = {}) {
 }
 
 test("admin route leads to the authenticated dashboard and logo is served", async () => {
+  const home = await fetch(`${baseUrl}/`);
+  assert.equal(home.status, 200);
+  assert.match(await home.text(), /Studingo/);
+
   const dashboard = await fetch(`${baseUrl}/studach.html`);
   assert.equal(dashboard.status, 200);
   assert.match(await dashboard.text(), /index\.html\?view=admin/);
 
+  const rootIndex = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(rootIndex, /url=\/studingo\/index\.html/);
+  assert.match(rootIndex, /location\.replace\("\/studingo\/index\.html"\)/);
+
   const rootRoute = fs.readFileSync(path.join(__dirname, "..", "studach.html"), "utf8");
   assert.match(rootRoute, /studingo\/studach\.html/);
   assert.match(rootRoute, /window\.location\.replace/);
+
+  const vercelConfig = JSON.parse(fs.readFileSync(path.join(__dirname, "vercel.json"), "utf8"));
+  assert.equal(vercelConfig.cleanUrls, true);
+  assert.equal(vercelConfig.public, undefined);
 
   const dashboardRoute = fs.readFileSync(path.join(__dirname, "studach.html"), "utf8");
   assert.match(dashboardRoute, /profile\.role !== "admin"/);
