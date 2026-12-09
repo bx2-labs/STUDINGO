@@ -492,6 +492,8 @@ body {
   border-radius: 12px;
   margin-bottom: 8px;
 }
+.admin-item span { min-width: 0; }
+.adm-choice-input { min-width: 0; flex: 1 1 auto; }
 
 .code-studio {
   background: #1e293b;
@@ -780,6 +782,76 @@ body {
   object-fit: contain;
   flex: 0 0 auto;
   pointer-events: none;
+}
+
+@media (max-width: 700px) {
+  #admin-view .card-box {
+    padding: 14px;
+    border-radius: 14px;
+  }
+
+  #admin-view .admin-forms {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  #admin-view .admin-forms > form {
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid var(--duo-border);
+    border-radius: 14px;
+    background: #fcfcfc;
+  }
+
+  #admin-view .admin-item {
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 9px;
+  }
+
+  #admin-view .admin-item > div {
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  #admin-view .admin-item > div:first-child {
+    flex: 1 1 100%;
+    overflow-wrap: anywhere;
+  }
+
+  #admin-view .admin-item > div:nth-child(2) {
+    flex: 1 1 auto;
+  }
+
+  #admin-view .admin-item span {
+    flex: 1 1 150px;
+    overflow-wrap: anywhere;
+  }
+
+  #admin-view .btn-outline {
+    min-height: 40px;
+    padding-inline: 9px;
+  }
+
+  #admin-view .admin-limit-row {
+    flex-wrap: wrap;
+  }
+
+  #admin-view .admin-limit-row label {
+    flex: 1 1 100%;
+  }
+
+  #admin-view .admin-limit-row input {
+    flex: 1 1 80px;
+    width: auto !important;
+    min-width: 0;
+  }
+
+  #admin-view .admin-limit-row button {
+    flex: 1 1 130px;
+  }
 }
 
 @media (max-width: 560px) {
