@@ -603,10 +603,14 @@
               status = "current";
               unlockedNext = false;
             }
-            const icon = status === "completed" ? "★" : status === "current" ? "▶" : "🔒";
+            const icon = `<span class="lesson-symbol" aria-hidden="true">&lt;/&gt;</span>`;
+            const completeBadge = status === "completed"
+              ? `<span class="lesson-complete-badge" aria-hidden="true">✓</span>`
+              : "";
+            const statusLabel = status === "completed" ? "مكتمل" : status === "current" ? "الدرس الحالي" : "مقفل";
             html += `
               <div class="lesson-node-wrap">
-                <button class="lesson-node ${status}" data-lesson-id="${lesson.id}" ${status === "locked" ? "disabled" : ""}>${icon}</button>
+                <button class="lesson-node ${status}" data-lesson-id="${lesson.id}" aria-label="الدرس ${escapeHtml(lesson.title)} - ${statusLabel}" ${status === "locked" ? "disabled" : ""}>${icon}${completeBadge}</button>
                 <span class="lesson-label">${idx + 1}. ${lesson.title}</span>
               </div>
             `;
