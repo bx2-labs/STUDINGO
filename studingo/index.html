@@ -3,6 +3,25 @@
 
 <head>
   <meta charset="UTF-8" />
+  <script>
+    document.documentElement.classList.add("auth-check-pending");
+    window.STUDINGO_AUTH_CHECK_STARTED_AT = performance.now();
+  </script>
+  <style>
+    html.auth-check-pending body > :not(#auth-wait-page) {
+      visibility: hidden !important;
+    }
+
+    #auth-wait-page {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      z-index: 9999;
+      visibility: visible;
+    }
+  </style>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#50a969" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -21,16 +40,6 @@
     }
   </script>
   <link rel="stylesheet" href="styles.css" />
-  <style>
-    #auth-wait-page {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      border: 0;
-      z-index: 9999;
-    }
-  </style>
 </head>
 
 <body>

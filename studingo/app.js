@@ -1353,9 +1353,15 @@
     if (event === "PASSWORD_RECOVERY") showPasswordRecoveryForm();
   });
 
-  function finishInitialAuthCheck() {
+  async function finishInitialAuthCheck() {
+    const elapsed = performance.now() - window.STUDINGO_AUTH_CHECK_STARTED_AT;
+    const remaining = Math.max(0, 1200 - elapsed);
+    if (remaining > 0) {
+      await new Promise((resolve) => window.setTimeout(resolve, remaining));
+    }
     const waitPage = el("auth-wait-page");
     if (waitPage) waitPage.remove();
+    document.documentElement.classList.remove("auth-check-pending");
   }
 
   async function initialize() {
@@ -1370,7 +1376,7 @@
     } catch (error) {
       showAlert(`تعذر الاتصال بـ Supabase: ${error.message}`);
     } finally {
-      finishInitialAuthCheck();
+      await finishInitialAuthCheck();
     }
   }
 
