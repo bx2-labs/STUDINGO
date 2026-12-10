@@ -68,6 +68,7 @@
   let currentAnswer = "";
   let orderedTokens = [];
   let currentExerciseCorrect = false;
+  let deleteConfirmationResolver = null;
 
   const el = (id) => document.getElementById(id);
 
@@ -273,6 +274,33 @@
     box.textContent = msg;
     box.classList.remove("hidden");
   }
+
+  function confirmDeletion(message) {
+    if (deleteConfirmationResolver) return Promise.resolve(false);
+    el("delete-confirm-message").textContent = message;
+    el("delete-confirm-modal").classList.remove("hidden");
+    return new Promise((resolve) => {
+      deleteConfirmationResolver = resolve;
+      el("delete-confirm-cancel-btn").focus();
+    });
+  }
+
+  function finishDeleteConfirmation(confirmed) {
+    if (!deleteConfirmationResolver) return;
+    const resolve = deleteConfirmationResolver;
+    deleteConfirmationResolver = null;
+    el("delete-confirm-modal").classList.add("hidden");
+    resolve(confirmed);
+  }
+
+  el("delete-confirm-confirm-btn").addEventListener("click", () => finishDeleteConfirmation(true));
+  el("delete-confirm-cancel-btn").addEventListener("click", () => finishDeleteConfirmation(false));
+  el("delete-confirm-modal").addEventListener("click", (event) => {
+    if (event.target === event.currentTarget) finishDeleteConfirmation(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") finishDeleteConfirmation(false);
+  });
 
   function openDrawer() {
     el("side-drawer").classList.add("open");
@@ -747,10 +775,13 @@
       });
       body.appendChild(grid);
     } else if (ex.type === "order") {
+      const orderDirection = ex.choices.some((token) => /[\u0600-\u06FF]/.test(String(token))) ? "rtl" : "ltr";
       const preview = document.createElement("div");
       preview.className = "order-preview";
+      preview.dir = orderDirection;
       const bank = document.createElement("div");
       bank.className = "token-bank";
+      bank.dir = orderDirection;
       const renderOrderedAnswer = () => {
         preview.replaceChildren();
         if (orderedTokens.length === 0) {
@@ -760,6 +791,7 @@
             const selectedToken = document.createElement("button");
             selectedToken.type = "button";
             selectedToken.className = "token-btn";
+            selectedToken.dir = orderDirection;
             selectedToken.textContent = token;
             selectedToken.addEventListener("click", () => {
               orderedTokens = orderedTokens.filter((item) => item.index !== index);
@@ -778,6 +810,7 @@
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "token-btn";
+        btn.dir = orderDirection;
         btn.textContent = tok;
         btn.dataset.tokenIndex = String(index);
         btn.addEventListener("click", () => {
@@ -997,7 +1030,7 @@
       });
     });
     el("admin-units-list").querySelectorAll("[data-del-unit]").forEach((btn) => {
-      btn.addEventListener("click", () => {
+      btn.addEventListener("click", async () => {
         const unit = db.units.find((item) => item.id === btn.dataset.delUnit);
         if (!unit) return;
 
@@ -1006,7 +1039,7 @@
         const warning = lessons.length
           ? `سيؤدي حذف الوحدة «${unit.title}» إلى حذف ${lessons.length} درس و${exerciseCount} سؤال تابع لها. هل تريد المتابعة؟`
           : `هل تريد حذف الوحدة «${unit.title}»؟`;
-        if (!window.confirm(warning)) return;
+        if (!await confirmDeletion(warning)) return;
 
         db.units = db.units.filter((item) => item.id !== unit.id);
         db.lessons = db.lessons.filter((lesson) => lesson.unitId !== unit.id);
@@ -1062,8 +1095,10 @@
       });
     });
     el("admin-lessons-list").querySelectorAll("[data-del-lesson]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        db.lessons = db.lessons.filter((x) => x.id !== btn.dataset.delLesson);
+      btn.addEventListener("click", async () => {
+        const lesson = db.lessons.find((item) => item.id === btn.dataset.delLesson);
+        if (!lesson || !await confirmDeletion(`هل تريد حذف الدرس «${lesson.title}»؟`)) return;
+        db.lessons = db.lessons.filter((item) => item.id !== lesson.id);
         saveDb(db);
         loadAdminContent();
         renderPath();
@@ -1082,8 +1117,10 @@
       });
     });
     el("admin-content-list").querySelectorAll("[data-del-subj]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        db.subjects = db.subjects.filter((x) => x.id !== btn.dataset.delSubj);
+      btn.addEventListener("click", async () => {
+        const subject = db.subjects.find((item) => item.id === btn.dataset.delSubj);
+        if (!subject || !await confirmDeletion(`هل تريد حذف المادة «${subject.title}»؟`)) return;
+        db.subjects = db.subjects.filter((item) => item.id !== subject.id);
         saveDb(db);
         loadAdminContent();
         renderSubjects();
@@ -1203,7 +1240,9 @@
     removeButton.title = "حذف الخيار";
     removeButton.textContent = "✕";
     row.append(input, removeButton);
-    removeButton.addEventListener("click", () => row.remove());
+    removeButton.addEventListener("click", async () => {
+      if (await confirmDeletion("هل تريد حذف هذا الخيار؟")) row.remove();
+    });
     el("adm-choices-container").appendChild(row);
   }
 
@@ -1226,7 +1265,9 @@
     removeButton.title = "حذف الصياغة البديلة";
     removeButton.textContent = "✕";
     row.append(input, removeButton);
-    removeButton.addEventListener("click", () => row.remove());
+    removeButton.addEventListener("click", async () => {
+      if (await confirmDeletion("هل تريد حذف هذه الصياغة البديلة؟")) row.remove();
+    });
     el("adm-alternate-answers").appendChild(row);
   }
 

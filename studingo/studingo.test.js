@@ -56,6 +56,43 @@ test("order answers preserve token order and accept alternate correct phrasing",
   assert.equal(isAnswerCorrect({ ...exercise, correctAnswers: [""] }, "other"), false);
 });
 
+test("answer comparison adapts to Arabic, French, and code expressions", () => {
+  assert.equal(isAnswerCorrect({
+    type: "text",
+    correctAnswer: "أُحِبُّ اللغة العربية",
+  }, "احب  اللغة العربية"), true);
+
+  assert.equal(isAnswerCorrect({
+    type: "text",
+    correctAnswer: "Bonjour, le monde!",
+    correctAnswers: ["Salut, tout le monde!"],
+  }, "  BONJOUR ,  le monde !  "), true);
+  assert.equal(isAnswerCorrect({
+    type: "text",
+    correctAnswer: "élève",
+  }, "eleve"), false);
+
+  const codeExercise = {
+    type: "order",
+    choices: ["if", "(", "age", "=", "0", ")"],
+    correctAnswer: "if(age=0)",
+    correctAnswers: ["if ( age = 0 )"],
+  };
+  assert.equal(isAnswerCorrect(codeExercise, "if ( age = 0 )"), true);
+  assert.equal(isAnswerCorrect(codeExercise, "if(age=1)"), false);
+  assert.equal(isAnswerCorrect(codeExercise, "IF(age=0)"), false);
+  assert.equal(isAnswerCorrect({
+    type: "order",
+    choices: ["a", "+", "b"],
+    correctAnswer: "a+b",
+  }, "a + b"), true);
+  assert.equal(isAnswerCorrect({
+    type: "order",
+    choices: ["a", "+", "b"],
+    correctAnswer: "a+b",
+  }, "a - b"), false);
+});
+
 test("quiz feedback keeps success and wrong-answer messages separate", () => {
   const exercise = {
     choices: ["الخيار الأول", "الخيار الثاني"],

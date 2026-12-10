@@ -113,22 +113,49 @@ function getChoiceAnswer(value, choices) {
 
 function isAnswerCorrect(exercise, answer) {
   const choices = Array.isArray(exercise.choices) ? exercise.choices : [];
-  const submittedAnswer = normalizeAnswer(getChoiceAnswer(answer, choices));
   const correctAnswers = [
     exercise.correctIndex ?? exercise.correctAnswer,
     ...(Array.isArray(exercise.correctAnswers) ? exercise.correctAnswers : []),
   ];
+  const answers = [getChoiceAnswer(answer, choices), ...correctAnswers.map((value) => getChoiceAnswer(value, choices))];
+  const normalize = isCodeLikeAnswer(exercise, answers) ? normalizeCodeAnswer : normalizeTextAnswer;
+  const submittedAnswer = normalize(answers[0]);
   return correctAnswers.some((correctAnswer) => {
-    const normalizedCorrect = normalizeAnswer(getChoiceAnswer(correctAnswer, choices));
+    const normalizedCorrect = normalize(getChoiceAnswer(correctAnswer, choices));
     return normalizedCorrect !== "" && submittedAnswer === normalizedCorrect;
   });
 }
 
-function normalizeAnswer(answer) {
+function isCodeLikeAnswer(exercise, answers) {
+  if (exercise.codeLang && exercise.codeLang !== "none") return true;
+  const choices = Array.isArray(exercise.choices) ? exercise.choices : [];
+  const combined = [...answers, ...choices].join(" ");
+  if (/[=<>]/.test(combined) || /&&|\|\||\+\+|--/.test(combined)) return true;
+  if (exercise.type === "order" && choices.some((choice) =>
+    ["+", "-", "*", "/", "%", "&&", "||", "==", "===", "!=", "<=", ">=", "=", "<", ">"].includes(String(choice).trim())
+  )) return true;
+  return exercise.type === "order" &&
+    /\b(?:if|for|while|switch|function|return|const|let|var|def|class)\b/i.test(combined) &&
+    /[()[\]{}]/.test(combined);
+}
+
+function normalizeTextAnswer(answer) {
   return String(answer ?? "")
+    .normalize("NFKC")
+    .replace(/[\u0640\u064B-\u065F\u0670\u06D6-\u06ED]/g, "")
+    .replace(/[أإآٱ]/g, "ا")
     .trim()
-    .replace(/\s+\)/g, ")")
+    .replace(/\s+([)\]}])/g, "$1")
+    .replace(/\s*([,.;:!?،؛؟])\s*/g, "$1")
+    .replace(/\s+/g, " ")
     .toLowerCase();
+}
+
+function normalizeCodeAnswer(answer) {
+  const tokens = String(answer ?? "").normalize("NFKC").match(
+    /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|[A-Za-z_$][A-Za-z0-9_$]*|\d+(?:\.\d+)?|>>>=|===|!==|<<=|>>=|\*\*=|&&=|\|\|=|\?\?=|=>|==|!=|<=|>=|&&|\|\||\+\+|--|\+=|-=|\*=|\/=|%=|\*\*|\?\.|\?\?|::|[^\s]/gu
+  ) || [];
+  return tokens.join("\u001f");
 }
 
 function formatOrderedTokens(tokens) {
