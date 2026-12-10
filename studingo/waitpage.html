@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>جاري التحميل — Studingo</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    /* خلفية كاملة الشاشة للهاتف والحاسوب */
+    .wait-screen {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      min-height: 100vh;
+      background: linear-gradient(180deg, #dff3ff 0%, #eef9ff 55%, #f8fcff 100%);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 28px;
+      padding: 20px;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* حاوية الدب مع إحساس العمق عند التفاف الرأس */
+    .bear-stage {
+      perspective: 600px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      cursor: pointer;
+    }
+
+    .bear-loader {
+      --face-x: -50%;
+      --face-y: 0px;
+      --ear-x: 5px;
+      --ear-y: 0px;
+      --head-tilt: 0deg;
+
+      width: 160px;
+      height: 185px;
+      position: relative;
+      background: #ffffff;
+      border-radius: 100px 100px 0 0;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.08);
+      transform-origin: bottom center;
+      transform: rotate(var(--head-tilt));
+      transition: transform 0.14s ease-out;
+    }
+
+    /* ملامح الوجه والعينان (تتبع الماوس وتلتفت نحوه) */
+    .bear-loader:after {
+      content: "";
+      position: absolute;
+      width: 100px;
+      height: 125px;
+      left: 50%;
+      top: 25px;
+      transform: translate(var(--face-x), var(--face-y));
+      transition: transform 0.09s ease-out;
+      background-image:
+        radial-gradient(circle, #000 48%, transparent 55%),
+        radial-gradient(circle, #000 48%, transparent 55%),
+        radial-gradient(circle, #fff 30%, transparent 45%),
+        radial-gradient(circle, #000 48%, transparent 51%),
+        linear-gradient(#000 20px, transparent 0),
+        linear-gradient(#cfecf9 60px, transparent 0),
+        radial-gradient(circle, #cfecf9 50%, transparent 51%),
+        radial-gradient(circle, #cfecf9 50%, transparent 51%);
+      background-repeat: no-repeat;
+      background-size:
+        16px 16px,
+        16px 16px,
+        10px 10px,
+        42px 42px,
+        12px 3px,
+        50px 25px,
+        70px 70px,
+        70px 70px;
+      background-position:
+        25px 10px,
+        55px 10px,
+        36px 44px,
+        50% 30px,
+        50% 85px,
+        50% 50px,
+        50% 22px,
+        50% 45px;
+    }
+
+    /* الأذنان (تتحركان عكس اتجاه الوجه لإعطاء عمق ثلاثي الأبعاد عند الالتفات) */
+    .bear-loader:before {
+      content: "";
+      position: absolute;
+      width: 140%;
+      height: 125px;
+      left: -20%;
+      top: 0;
+      transform: translate(var(--ear-x), var(--ear-y));
+      transition: transform 0.12s ease-out;
+      background-image:
+        radial-gradient(circle, #fff 48%, transparent 50%),
+        radial-gradient(circle, #fff 48%, transparent 50%);
+      background-repeat: no-repeat;
+      background-size: 65px 65px;
+      background-position:
+        0px 12px,
+        145px 12px;
+    }
+
+    /* حركة مرحة عند اللمس/النقر على الهاتف أو الحاسوب */
+    .bear-loader.tap-hop {
+      animation: bearHop 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes bearHop {
+      0% { transform: scale(1, 1) translateY(0) rotate(var(--head-tilt)); }
+      35% { transform: scale(1.06, 0.94) translateY(-14px) rotate(var(--head-tilt)); }
+      70% { transform: scale(0.98, 1.02) translateY(2px) rotate(var(--head-tilt)); }
+      100% { transform: scale(1, 1) translateY(0) rotate(var(--head-tilt)); }
+    }
+
+    /* نص <LOADING/> أسفل الدب (LTR للحفاظ على ترتيب أقواس الكود) */
+    .code-loader {
+      direction: ltr;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2em;
+      font-weight: 900;
+      font-family: "Fira Code", "JetBrains Mono", Consolas, monospace;
+      letter-spacing: 0.02em;
+    }
+
+    /* أقواس الكود < و /> باللون الأسود */
+    .code-loader .bracket {
+      color: #000000;
+    }
+
+    /* كلمة LOADING بالأخضر بهوية Duolingo */
+    .code-loader .loading-word {
+      display: inline-flex;
+      color: #58CC02;
+      text-shadow: 0 2px 0 rgba(70, 163, 2, 0.2);
+      letter-spacing: -1em;
+      overflow: hidden;
+      white-space: nowrap;
+      animation: reveal 1500ms cubic-bezier(0.645, 0.045, 0.355, 1) infinite alternate;
+    }
+
+    @keyframes reveal {
+      0%, 100% {
+        opacity: 0.5;
+        letter-spacing: -1em;
+      }
+      50% {
+        opacity: 1;
+        letter-spacing: 0.04em;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="wait-screen">
+    <div class="bear-stage" id="bearStage">
+      <div class="bear-loader" id="bearLoader"></div>
+    </div>
+
+    <div class="code-loader" aria-label="Loading">
+      <span class="bracket">&lt;</span>
+      <span class="loading-word">LOADING</span>
+      <span class="bracket">/&gt;</span>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const bear = document.getElementById("bearLoader");
+
+      function updateBearLook(clientX, clientY) {
+        const rect = bear.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2;
+        const centerY = rect.top + rect.height * 0.42;
+
+        // نسبة بعد المؤشر عن مركز وجه الدب (-1 إلى 1)
+        const normX = Math.max(-1, Math.min(1, (clientX - centerX) / (window.innerWidth * 0.45)));
+        const normY = Math.max(-1, Math.min(1, (clientY - centerY) / (window.innerHeight * 0.45)));
+
+        // تحريك الوجه والعينين أفقياً (من -65% إلى -35% حول -50%) وعمودياً (يرفع رأسه للأعلى أو ينخفض)
+        const faceX = -50 + normX * 16;
+        const faceY = normY * 13;
+
+        // الأذنان تتحركان بالعكس قليلاً لإعطاء إحساس التفاف الرأس
+        const earX = 5 - normX * 9;
+        const earY = -normY * 6;
+
+        // ميلان خفيف للرأس نحو الماوس
+        const headTilt = normX * 5;
+
+        bear.style.setProperty("--face-x", `${faceX.toFixed(2)}%`);
+        bear.style.setProperty("--face-y", `${faceY.toFixed(2)}px`);
+        bear.style.setProperty("--ear-x", `${earX.toFixed(2)}px`);
+        bear.style.setProperty("--ear-y", `${earY.toFixed(2)}px`);
+        bear.style.setProperty("--head-tilt", `${headTilt.toFixed(2)}deg`);
+      }
+
+      // تتبع الماوس على الحاسوب
+      document.addEventListener("mousemove", (e) => {
+        updateBearLook(e.clientX, e.clientY);
+      });
+
+      // تتبع اللمس وتنفيذ قفزة خفيفة على الهاتف والحاسوب
+      document.addEventListener("touchmove", (e) => {
+        if (e.touches && e.touches[0]) {
+          updateBearLook(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: true });
+
+      bear.addEventListener("pointerdown", (e) => {
+        updateBearLook(e.clientX, e.clientY);
+        bear.classList.remove("tap-hop");
+        void bear.offsetWidth;
+        bear.classList.add("tap-hop");
+      });
+    });
+  </script>
+  
+  
+</body>
+</html>

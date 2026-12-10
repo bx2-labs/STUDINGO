@@ -1353,6 +1353,11 @@
     if (event === "PASSWORD_RECOVERY") showPasswordRecoveryForm();
   });
 
+  function finishInitialAuthCheck() {
+    const waitPage = el("auth-wait-page");
+    if (waitPage) waitPage.remove();
+  }
+
   async function initialize() {
     renderHeader();
     try {
@@ -1364,6 +1369,8 @@
       }
     } catch (error) {
       showAlert(`تعذر الاتصال بـ Supabase: ${error.message}`);
+    } finally {
+      finishInitialAuthCheck();
     }
   }
 
