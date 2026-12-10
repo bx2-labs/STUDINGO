@@ -113,9 +113,31 @@ function getChoiceAnswer(value, choices) {
 
 function isAnswerCorrect(exercise, answer) {
   const choices = Array.isArray(exercise.choices) ? exercise.choices : [];
-  const correctAnswer = getCorrectAnswer(exercise);
-  const normalizedSubmitted = getChoiceAnswer(answer, choices);
-  return normalizedSubmitted.toLowerCase() === correctAnswer.trim().toLowerCase();
+  const submittedAnswer = normalizeAnswer(getChoiceAnswer(answer, choices));
+  const correctAnswers = [
+    exercise.correctIndex ?? exercise.correctAnswer,
+    ...(Array.isArray(exercise.correctAnswers) ? exercise.correctAnswers : []),
+  ];
+  return correctAnswers.some((correctAnswer) => {
+    const normalizedCorrect = normalizeAnswer(getChoiceAnswer(correctAnswer, choices));
+    return normalizedCorrect !== "" && submittedAnswer === normalizedCorrect;
+  });
+}
+
+function normalizeAnswer(answer) {
+  return String(answer ?? "")
+    .trim()
+    .replace(/\s+\)/g, ")")
+    .toLowerCase();
+}
+
+function formatOrderedTokens(tokens) {
+  return tokens.reduce((answer, value) => {
+    const token = String(value ?? "").trim();
+    if (!token) return answer;
+    if (!answer) return token;
+    return /^[)\]}]/.test(token) ? `${answer}${token}` : `${answer} ${token}`;
+  }, "");
 }
 
 function getExerciseFeedback(exercise, isCorrect, result) {
@@ -179,6 +201,7 @@ if (typeof module !== "undefined" && module.exports) {
     findLesson,
     getCorrectAnswer,
     isAnswerCorrect,
+    formatOrderedTokens,
     getExerciseFeedback,
     checkExerciseAnswer,
     completeLesson,
@@ -186,5 +209,5 @@ if (typeof module !== "undefined" && module.exports) {
 }
 
 if (typeof window !== "undefined") {
-  window.STUDINGO_CORE = { getCorrectAnswer, isAnswerCorrect, getExerciseFeedback };
+  window.STUDINGO_CORE = { getCorrectAnswer, isAnswerCorrect, formatOrderedTokens, getExerciseFeedback };
 }

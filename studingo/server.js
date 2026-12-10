@@ -320,7 +320,7 @@ function createAppServer() {
           }
 
           if (urlPath === "/api/admin/exercises" && method === "POST") {
-            const { lessonId, type, prompt, choices, correctAnswer, correctMessage, wrongExplanation, explanation } = await readBody(req);
+            const { lessonId, type, prompt, choices, correctAnswer, correctAnswers, correctMessage, wrongExplanation, explanation } = await readBody(req);
             const lesson = db.lessons.find((l) => l.id === lessonId);
             const hasCorrectAnswer =
               correctAnswer !== null &&
@@ -335,6 +335,9 @@ function createAppServer() {
               prompt: prompt.trim(),
               choices: Array.isArray(choices) ? choices : [],
               correctAnswer: String(correctAnswer).trim(),
+              correctAnswers: Array.isArray(correctAnswers)
+                ? correctAnswers.map((answer) => String(answer).trim()).filter(Boolean)
+                : [],
               correctMessage: (correctMessage || "").trim(),
               wrongExplanation: (wrongExplanation ?? explanation ?? "").trim(),
               explanation: (wrongExplanation ?? explanation ?? "").trim(),

@@ -67,6 +67,7 @@
   let exerciseIdx = 0;
   let currentAnswer = "";
   let orderedTokens = [];
+  let currentExerciseCorrect = false;
 
   const el = (id) => document.getElementById(id);
 
@@ -135,6 +136,7 @@
           codeSnippet: exercise.code_snippet,
           choices: exercise.choices,
           correctAnswer: exercise.correct_answer,
+          correctAnswers: Array.isArray(exercise.correct_answers) ? exercise.correct_answers : [],
           correctMessage: exercise.correct_message || "",
           wrongExplanation: exercise.wrong_explanation ?? exercise.explanation ?? "",
           explanation: exercise.explanation || "",
@@ -179,6 +181,7 @@
       code_snippet: exercise.codeSnippet || "",
       choices: exercise.choices || [],
       correct_answer: exercise.correctAnswer,
+      correct_answers: Array.isArray(exercise.correctAnswers) ? exercise.correctAnswers : [],
       correct_message: exercise.correctMessage || "",
       wrong_explanation: exercise.wrongExplanation ?? exercise.explanation ?? "",
       explanation: exercise.wrongExplanation ?? exercise.explanation ?? "",
@@ -721,8 +724,10 @@
 
     currentAnswer = "";
     orderedTokens = [];
+    currentExerciseCorrect = false;
     el("check-btn").disabled = true;
     el("check-btn").style.display = "block";
+    el("continue-btn").style.display = "";
     el("feedback-banner").className = "feedback-banner";
 
     if (ex.type === "mcq" || ex.type === "true_false" || ex.type === "match") {
@@ -744,23 +749,46 @@
     } else if (ex.type === "order") {
       const preview = document.createElement("div");
       preview.className = "order-preview";
-      preview.textContent = "اضغط على الكلمات بالترتيب...";
       const bank = document.createElement("div");
       bank.className = "token-bank";
-      ex.choices.forEach((tok) => {
+      const renderOrderedAnswer = () => {
+        preview.replaceChildren();
+        if (orderedTokens.length === 0) {
+          preview.textContent = "اضغط على الكلمات بالترتيب...";
+        } else {
+          orderedTokens.forEach(({ token, index }) => {
+            const selectedToken = document.createElement("button");
+            selectedToken.type = "button";
+            selectedToken.className = "token-btn";
+            selectedToken.textContent = token;
+            selectedToken.addEventListener("click", () => {
+              orderedTokens = orderedTokens.filter((item) => item.index !== index);
+              const bankToken = bank.querySelector(`[data-token-index="${index}"]`);
+              bankToken.disabled = false;
+              bankToken.classList.remove("used");
+              renderOrderedAnswer();
+            });
+            preview.appendChild(selectedToken);
+          });
+        }
+        currentAnswer = window.STUDINGO_CORE.formatOrderedTokens(orderedTokens.map((item) => item.token));
+        el("check-btn").disabled = orderedTokens.length === 0;
+      };
+      ex.choices.forEach((tok, index) => {
         const btn = document.createElement("button");
+        btn.type = "button";
         btn.className = "token-btn";
         btn.textContent = tok;
+        btn.dataset.tokenIndex = String(index);
         btn.addEventListener("click", () => {
           btn.disabled = true;
           btn.classList.add("used");
-          orderedTokens.push(tok);
-          currentAnswer = orderedTokens.join(" ");
-          preview.textContent = currentAnswer;
-          el("check-btn").disabled = orderedTokens.length === 0;
+          orderedTokens.push({ token: tok, index });
+          renderOrderedAnswer();
         });
         bank.appendChild(btn);
       });
+      renderOrderedAnswer();
       body.appendChild(preview);
       body.appendChild(bank);
     } else {
@@ -776,10 +804,27 @@
     }
   }
 
+  function resetCurrentExerciseInput() {
+    currentAnswer = "";
+    orderedTokens = [];
+    const body = el("exercise-body");
+    body.querySelectorAll(".choice-card").forEach((choice) => choice.classList.remove("selected"));
+    body.querySelectorAll(".token-btn").forEach((token) => {
+      token.disabled = false;
+      token.classList.remove("used");
+    });
+    const preview = body.querySelector(".order-preview");
+    if (preview) preview.textContent = "اضغط على الكلمات بالترتيب...";
+    const input = body.querySelector("input");
+    if (input) input.value = "";
+    el("check-btn").disabled = true;
+  }
+
   el("check-btn").addEventListener("click", async () => {
     const ex = activeLesson.exercises[exerciseIdx];
     let result;
     let isCorrect;
+    el("feedback-banner").className = "feedback-banner";
     if (isPreviewMode) {
       isCorrect = window.STUDINGO_CORE.isAnswerCorrect(ex, currentAnswer);
     } else {
@@ -802,8 +847,11 @@
         return;
       }
     }
+    currentExerciseCorrect = isCorrect;
     el("lesson-hearts").textContent = currentUser.hearts;
-    el("check-btn").style.display = "none";
+    el("check-btn").style.display = isCorrect ? "none" : "block";
+    el("continue-btn").style.display = isCorrect ? "" : "none";
+    if (!isCorrect) resetCurrentExerciseInput();
 
     const banner = el("feedback-banner");
     banner.className = `feedback-banner ${isCorrect ? "correct" : "wrong"}`;
@@ -813,6 +861,7 @@
   });
 
   el("continue-btn").addEventListener("click", async () => {
+    if (!currentExerciseCorrect) return;
     if (exerciseIdx + 1 < activeLesson.exercises.length) {
       exerciseIdx += 1;
       renderExercise();
@@ -987,6 +1036,9 @@
         el("adm-code-preview").textContent = exercise.codeSnippet || "";
         el("admin-code-studio").classList.toggle("hidden", !exercise.codeLang || exercise.codeLang === "none");
         el("adm-ex-answer").value = String(exercise.correctAnswer ?? "");
+        el("adm-alternate-answers").innerHTML = "";
+        (Array.isArray(exercise.correctAnswers) ? exercise.correctAnswers : [])
+          .forEach((answer) => addAlternateAnswerField(answer));
         el("adm-ex-correct-message").value = exercise.correctMessage || "";
         el("adm-ex-wrong-explanation").value = exercise.wrongExplanation ?? exercise.explanation ?? "";
         el("adm-choices-container").innerHTML = "";
@@ -1161,9 +1213,27 @@
     addChoiceField();
   }
 
+  function addAlternateAnswerField(value = "") {
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:6px;align-items:center;";
+    const input = document.createElement("input");
+    input.className = "duo-input adm-alternate-answer-input";
+    input.placeholder = "صياغة صحيحة بديلة";
+    input.value = value;
+    const removeButton = document.createElement("button");
+    removeButton.type = "button";
+    removeButton.className = "btn-outline";
+    removeButton.title = "حذف الصياغة البديلة";
+    removeButton.textContent = "✕";
+    row.append(input, removeButton);
+    removeButton.addEventListener("click", () => row.remove());
+    el("adm-alternate-answers").appendChild(row);
+  }
+
   function resetExerciseForm() {
     el("admin-exercise-form").reset();
     el("adm-ex-id").value = "";
+    el("adm-alternate-answers").innerHTML = "";
     el("adm-ex-correct-message").value = "";
     el("adm-ex-wrong-explanation").value = "";
     el("adm-ex-code-lang").value = "none";
@@ -1176,6 +1246,7 @@
   }
 
   el("adm-add-choice-btn").addEventListener("click", () => addChoiceField());
+  el("adm-add-alternate-answer-btn").addEventListener("click", () => addAlternateAnswerField());
   resetChoiceFields();
   el("adm-ex-cancel-edit").addEventListener("click", resetExerciseForm);
 
@@ -1195,6 +1266,9 @@
       codeSnippet: el("adm-ex-code").value,
       choices,
       correctAnswer: el("adm-ex-answer").value.trim(),
+      correctAnswers: Array.from(document.querySelectorAll(".adm-alternate-answer-input"))
+        .map((input) => input.value.trim())
+        .filter(Boolean),
       correctMessage: el("adm-ex-correct-message").value.trim(),
       wrongExplanation: el("adm-ex-wrong-explanation").value.trim(),
       explanation: el("adm-ex-wrong-explanation").value.trim(),

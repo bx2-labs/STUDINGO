@@ -588,17 +588,25 @@ body {
   color: var(--duo-muted);
 }
 
-.token-bank { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.token-bank { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; direction: ltr; unicode-bidi: isolate; }
 .token-btn {
   padding: 10px 14px;
   border-radius: 12px;
   border: 2px solid var(--duo-border);
-  border-bottom: 4px solid var(--duo-border);
+  border-bottom: 4px solid #cecece;
   background: var(--duo-white);
   font-weight: 700;
   cursor: pointer;
+  direction: ltr;
+  unicode-bidi: isolate;
+  transition: transform 120ms ease, border-bottom-color 120ms ease, border-bottom-width 120ms ease;
 }
-.token-btn.used { opacity: 0.4; cursor: not-allowed; }
+.token-btn:not(:disabled):active {
+  transform: translateY(3px);
+  border-bottom-width: 1px;
+  border-bottom-color: transparent;
+}
+.token-btn.used { display: none; }
 .order-preview {
   min-height: 52px;
   padding: 10px;
@@ -610,6 +618,8 @@ body {
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 
 .feedback-expl { font-size: 0.88rem; margin-top: 4px; font-weight: 600; }

@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createAppServer } = require("./server.js");
-const { getCorrectAnswer, getExerciseFeedback, isAnswerCorrect } = require("./studingo-core.js");
+const { formatOrderedTokens, getCorrectAnswer, getExerciseFeedback, isAnswerCorrect } = require("./studingo-core.js");
 
 let server;
 let baseUrl;
@@ -39,6 +39,21 @@ test("quiz answer matching accepts index, Arabic letter, and trimmed choice text
   assert.equal(isAnswerCorrect({ choices, correctAnswer: "3" }, "الخيار الرابع"), true);
   assert.equal(isAnswerCorrect({ choices, correctAnswer: "ج" }, 2), true);
   assert.equal(isAnswerCorrect({ choices, correctAnswer: 1 }, "الخيار الأول"), false);
+});
+
+test("order answers preserve token order and accept alternate correct phrasing", () => {
+  const answer = formatOrderedTokens(["if", "(", "age", "=", "0", ")"]);
+  const exercise = {
+    type: "order",
+    choices: ["if", "(", "age", "=", "0", ")"],
+    correctAnswer: "if ( age = 0 )",
+    correctAnswers: ["if(age = 0)"],
+  };
+
+  assert.equal(answer, "if ( age = 0)");
+  assert.equal(isAnswerCorrect(exercise, answer), true);
+  assert.equal(isAnswerCorrect({ ...exercise, correctAnswers: ["si ( age = 0)"] }, "si ( age = 0)"), true);
+  assert.equal(isAnswerCorrect({ ...exercise, correctAnswers: [""] }, "other"), false);
 });
 
 test("quiz feedback keeps success and wrong-answer messages separate", () => {
@@ -215,4 +230,30 @@ test("enforces server-side RBAC for admin routes", async () => {
   });
   assert.equal(allowed.status, 200);
   assert.ok(Array.isArray(allowed.data.subjects));
+
+  const exercise = await req("/api/admin/exercises", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${adminLogin.data.token}` },
+    body: JSON.stringify({
+      lessonId: "lesson-1",
+      type: "text",
+      prompt: "اكتب التحية بالفرنسية",
+      choices: [],
+      correctAnswer: "bonjour",
+      correctAnswers: ["salut"],
+    }),
+  });
+  assert.equal(exercise.status, 201);
+  assert.deepEqual(exercise.data.correctAnswers, ["salut"]);
+  const alternateAnswer = await req("/api/progress/answer", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${adminLogin.data.token}` },
+    body: JSON.stringify({
+      lessonId: "lesson-1",
+      exerciseId: exercise.data.id,
+      answer: "salut",
+    }),
+  });
+  assert.equal(alternateAnswer.status, 200);
+  assert.equal(alternateAnswer.data.isCorrect, true);
 });
