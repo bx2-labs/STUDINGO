@@ -237,6 +237,68 @@ body {
   padding-top: 14px;
 }
 
+.year-choice-grid,
+.subject-frame-grid {
+  display: grid;
+  gap: 12px;
+}
+
+.year-choice-frame {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 16px 18px;
+  border: 2px solid var(--duo-green);
+  border-bottom: 5px solid var(--duo-green-dark);
+  border-radius: 16px;
+  background: var(--duo-green);
+  color: var(--duo-white);
+  font: inherit;
+  font-weight: 800;
+  text-align: right;
+  cursor: pointer;
+}
+
+.year-choice-frame.selected {
+  background: var(--duo-green-dark);
+  border-color: var(--duo-green-dark);
+  border-bottom-color: #3f8500;
+}
+
+.subject-frame {
+  display: block;
+  width: 100%;
+  padding: 14px 18px;
+  border: 2px solid var(--duo-border);
+  border-bottom: 4px solid var(--duo-border);
+  border-radius: 14px;
+  background: var(--duo-white);
+  color: var(--duo-text);
+  font: inherit;
+  font-size: 1.02rem;
+  font-weight: 700;
+  text-align: right;
+  cursor: pointer;
+}
+
+.subject-frame.selected {
+  border-color: var(--duo-blue);
+  border-bottom-color: var(--duo-blue-dark);
+  background: #ddf4ff;
+  color: var(--duo-blue-dark);
+}
+
+.subject-frame .muted {
+  color: var(--duo-muted);
+  margin-bottom: 0;
+}
+
+.subject-frame.selected .muted {
+  color: var(--duo-blue-dark);
+}
+
 .year-subjects .subject-accordion {
   border: 2px solid var(--duo-border);
   border-radius: 14px;
@@ -709,6 +771,29 @@ body {
 .modal-actions { display: flex; gap: 10px; margin-top: 16px; }
 
 .admin-forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+.admin-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.admin-preview-link {
+  width: auto;
+  text-decoration: none;
+  text-align: center;
+}
+.preview-page {
+  max-width: 900px;
+}
+.preview-page .topbar {
+  padding-inline: 20px;
+}
+.preview-page .preview-back-link {
+  color: var(--duo-green-dark);
+  text-decoration: none;
+  font-weight: 800;
+}
 .admin-checkbox-list {
   display: grid;
   gap: 8px;

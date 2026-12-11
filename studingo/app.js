@@ -42,6 +42,7 @@
       nameChangedAt: profile.name_changed_at,
       dailyGoalMinutes: profile.daily_goal_minutes,
       selectedSubjectIds: profile.selected_subject_ids || [],
+      selectedEducationYearId: profile.selected_education_year_id || "",
       streak: profile.streak,
       xp: profile.xp,
       diamonds: profile.diamonds,
@@ -231,12 +232,14 @@
     const profileSettings = (user) => ({
       dailyGoalMinutes: user.dailyGoalMinutes,
       selectedSubjectIds: user.selectedSubjectIds,
+      selectedEducationYearId: user.selectedEducationYearId,
       avatar: user.avatar,
     });
     if (JSON.stringify(profileSettings(previousUser)) !== JSON.stringify(profileSettings(nextUser))) {
       failOnError(await supabase.from("profiles").update({
         daily_goal_minutes: nextUser.dailyGoalMinutes,
         selected_subject_ids: nextUser.selectedSubjectIds,
+        selected_education_year_id: nextUser.selectedEducationYearId || null,
         avatar: nextUser.avatar || null,
       }).eq("id", currentUser.id).select("id").single());
     }
@@ -369,6 +372,8 @@
     );
     el("lesson-view").classList.remove("active");
     el(`${tabName}-view`).classList.remove("hidden");
+    if (tabName === "path") renderPath();
+    if (tabName === "subjects") renderSubjects();
     if (tabName === "leaderboard") renderLeaderboard();
     if (tabName === "profile") renderProfile();
   }
@@ -631,13 +636,19 @@
     const container = el("path-content");
     const prog = getUserProgress();
     const selectedIds = currentUser.selectedSubjectIds || [];
-    const activeSubjects = db.subjects.filter((s) => s.status === "published" && selectedIds.includes(s.id));
+    const selectedYearId = currentUser.selectedEducationYearId;
+    const activeSubjects = db.subjects.filter((subject) =>
+      subject.status === "published" &&
+      selectedIds.includes(subject.id) &&
+      selectedYearId &&
+      (subject.yearIds || []).includes(selectedYearId)
+    );
 
     if (activeSubjects.length === 0) {
       container.innerHTML = `
         <div class="empty-state">
-          <h3>لم تختر أي مادة بعد</h3>
-          <p class="muted">انتقل إلى تبويب «المواد والخطة» لاختيار مسارك الدراسي.</p>
+          <h3>لم تختر سنة تعليمية أو مواد بعد</h3>
+          <p class="muted">انتقل إلى تبويب «المواد والخطة» لاختيار سنتك وموادك.</p>
         </div>`;
       return;
     }
@@ -699,24 +710,7 @@
       return html;
     };
 
-    let html = "";
-    for (const year of db.years) {
-      const subjects = activeSubjects.filter((subject) => (subject.yearIds || []).includes(year.id));
-      if (!subjects.length) continue;
-      html += `
-        <details class="year-accordion">
-          <summary class="unit-banner">
-            <h1>${escapeHtml(year.title)}</h1>
-            <span class="subject-accordion-arrow" aria-hidden="true">»</span>
-          </summary>
-          <div class="year-subjects">${subjects.map(renderSubject).join("")}</div>
-        </details>
-      `;
-    }
-    const unassignedSubjects = activeSubjects.filter((subject) => !(subject.yearIds || []).length);
-    if (unassignedSubjects.length) {
-      html += `<details class="year-accordion"><summary class="unit-banner"><h1>مواد غير مرتبطة بسنة</h1><span class="subject-accordion-arrow" aria-hidden="true">»</span></summary><div class="year-subjects">${unassignedSubjects.map(renderSubject).join("")}</div></details>`;
-    }
+    const html = activeSubjects.map(renderSubject).join("");
     container.innerHTML = html;
     container.querySelectorAll(".lesson-node:not(:disabled)").forEach((btn) => {
       btn.addEventListener("click", () => startLesson(btn.dataset.lessonId, false));
@@ -742,21 +736,37 @@
     const renderSubjectChoice = (subject) => {
       const selected = (currentUser.selectedSubjectIds || []).includes(subject.id);
       return `
-        <button class="choice-card ${selected ? "selected" : ""}" data-subj="${escapeHtml(subject.id)}">
+        <button class="subject-frame ${selected ? "selected" : ""}" data-subj="${escapeHtml(subject.id)}">
           <div>${escapeHtml(subject.title)}</div>
           <div class="muted" style="margin:4px 0 0;font-size:0.85rem;">${escapeHtml(subject.description)}</div>
         </button>
       `;
     };
-    const yearHtml = db.years.map((year) => {
-      const subjects = published.filter((subject) => (subject.yearIds || []).includes(year.id));
-      if (!subjects.length) return "";
-      return `<details class="year-accordion"><summary class="unit-banner"><h1>${escapeHtml(year.title)}</h1><span class="subject-accordion-arrow" aria-hidden="true">»</span></summary><div class="year-subjects choices-grid">${subjects.map(renderSubjectChoice).join("")}</div></details>`;
-    }).join("");
-    const unassignedSubjects = published.filter((subject) => !(subject.yearIds || []).length);
-    list.innerHTML = yearHtml + (unassignedSubjects.length
-      ? `<details class="year-accordion"><summary class="unit-banner"><h1>مواد غير مرتبطة بسنة</h1><span class="subject-accordion-arrow" aria-hidden="true">»</span></summary><div class="year-subjects choices-grid">${unassignedSubjects.map(renderSubjectChoice).join("")}</div></details>`
-      : "");
+    const yearHtml = db.years.map((year) => `
+      <button class="year-choice-frame ${currentUser.selectedEducationYearId === year.id ? "selected" : ""}" data-year="${escapeHtml(year.id)}">
+        <span>${escapeHtml(year.title)}</span>
+        <span aria-hidden="true">»</span>
+      </button>
+    `).join("");
+    const selectedYearId = currentUser.selectedEducationYearId;
+    const subjects = selectedYearId
+      ? published.filter((subject) => (subject.yearIds || []).includes(selectedYearId))
+      : [];
+    list.innerHTML = `
+      <div class="year-choice-grid">${yearHtml}</div>
+      ${selectedYearId
+        ? `<div class="subject-frame-grid">${subjects.map(renderSubjectChoice).join("") || `<div class="empty-state">لا توجد مواد مرتبطة بهذه السنة.</div>`}</div>`
+        : `<div class="empty-state">اختر السنة التعليمية لعرض المواد التابعة لها.</div>`}
+    `;
+
+    list.querySelectorAll("[data-year]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentUser.selectedEducationYearId = btn.dataset.year;
+        saveDb(db);
+        renderSubjects();
+        renderPath();
+      });
+    });
 
     list.querySelectorAll("[data-subj]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1093,6 +1103,18 @@
     resetChoiceFields();
   }
 
+  function moveOrderedItem(items, itemId, direction) {
+    const ordered = [...items].sort((a, b) => (a.order || 0) - (b.order || 0));
+    const index = ordered.findIndex((item) => item.id === itemId);
+    const nextIndex = index + direction;
+    if (index < 0 || nextIndex < 0 || nextIndex >= ordered.length) return false;
+    [ordered[index], ordered[nextIndex]] = [ordered[nextIndex], ordered[index]];
+    ordered.forEach((item, itemIndex) => {
+      item.order = itemIndex + 1;
+    });
+    return true;
+  }
+
   function renderAdminHierarchy() {
     const subjectControls = (subject) => `
       <div class="admin-tree-actions">
@@ -1103,12 +1125,16 @@
       <div class="admin-tree-actions">
         <button class="btn-outline" data-edit-unit="${escapeHtml(unit.id)}">تعديل</button>
         <button class="btn-outline" data-del-unit="${escapeHtml(unit.id)}">حذف</button>
+        <button class="btn-outline" data-move-unit-up="${escapeHtml(unit.id)}">↑ تقديم</button>
+        <button class="btn-outline" data-move-unit-down="${escapeHtml(unit.id)}">↓ تأخير</button>
       </div>`;
     const lessonControls = (lesson) => `
       <div class="admin-tree-actions">
         <button class="btn-outline" data-preview-lesson="${escapeHtml(lesson.id)}">معاينة</button>
         <button class="btn-outline" data-toggle-lesson="${escapeHtml(lesson.id)}">${lesson.status === "published" ? "مسودة" : "نشر"}</button>
         <button class="btn-outline" data-del-lesson="${escapeHtml(lesson.id)}">حذف</button>
+        <button class="btn-outline" data-move-lesson-up="${escapeHtml(lesson.id)}">↑ تقديم</button>
+        <button class="btn-outline" data-move-lesson-down="${escapeHtml(lesson.id)}">↓ تأخير</button>
       </div>`;
     const renderExercises = (lesson) => lesson.exercises.map((exercise) => `
       <details>
@@ -1116,13 +1142,19 @@
         <div class="admin-tree-content"><button class="btn-outline" data-edit-exercise="${escapeHtml(exercise.id)}">تعديل السؤال</button></div>
       </details>
     `).join("") || `<div class="empty-state">لا توجد أسئلة في هذا الدرس.</div>`;
-    const renderLessons = (unit) => db.lessons.filter((lesson) => lesson.unitId === unit.id).map((lesson) => `
+    const renderLessons = (unit) => db.lessons
+      .filter((lesson) => lesson.unitId === unit.id)
+      .sort((a, b) => (a.order || 0) - (b.order || 0))
+      .map((lesson) => `
       <details>
         <summary><span>${escapeHtml(lesson.title)} — ${lesson.exercises.length} سؤال</span><span class="admin-tree-arrow">»</span></summary>
         <div class="admin-tree-content">${lessonControls(lesson)}<div class="admin-tree">${renderExercises(lesson)}</div></div>
       </details>
     `).join("") || `<div class="empty-state">لا توجد دروس في هذه الوحدة.</div>`;
-    const renderUnits = (subject) => db.units.filter((unit) => unit.subjectId === subject.id).map((unit) => `
+    const renderUnits = (subject) => db.units
+      .filter((unit) => unit.subjectId === subject.id)
+      .sort((a, b) => (a.order || 0) - (b.order || 0))
+      .map((unit) => `
       <details>
         <summary><span>${escapeHtml(unit.title)}</span><span class="admin-tree-arrow">»</span></summary>
         <div class="admin-tree-content">${unitControls(unit)}<div class="admin-tree">${renderLessons(unit)}</div></div>
@@ -1236,6 +1268,17 @@
         renderPath();
       });
     });
+    el("admin-content-list").querySelectorAll("[data-move-unit-up], [data-move-unit-down]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const unitId = btn.dataset.moveUnitUp || btn.dataset.moveUnitDown;
+        const unit = db.units.find((item) => item.id === unitId);
+        if (!unit) return;
+        const siblings = db.units.filter((item) => item.subjectId === unit.subjectId);
+        if (!moveOrderedItem(siblings, unitId, btn.dataset.moveUnitUp ? -1 : 1)) return;
+        saveDb(db);
+        loadAdminContent();
+      });
+    });
     el("admin-content-list").querySelectorAll("[data-preview-lesson]").forEach((btn) => {
       btn.addEventListener("click", () => startLesson(btn.dataset.previewLesson, true));
     });
@@ -1289,6 +1332,17 @@
         saveDb(db);
         loadAdminContent();
         renderPath();
+      });
+    });
+    el("admin-content-list").querySelectorAll("[data-move-lesson-up], [data-move-lesson-down]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const lessonId = btn.dataset.moveLessonUp || btn.dataset.moveLessonDown;
+        const lesson = db.lessons.find((item) => item.id === lessonId);
+        if (!lesson) return;
+        const siblings = db.lessons.filter((item) => item.unitId === lesson.unitId);
+        if (!moveOrderedItem(siblings, lessonId, btn.dataset.moveLessonUp ? -1 : 1)) return;
+        saveDb(db);
+        loadAdminContent();
       });
     });
     el("admin-content-list").querySelectorAll("[data-toggle-subj]").forEach((btn) => {

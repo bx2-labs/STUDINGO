@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Studingo — معاينة المواد</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-brand-group">
+      <button id="preview-back-btn" class="brand-back-btn" type="button" aria-label="الرجوع إلى لوحة المشرف">
+        <span class="brand-back-arrow" aria-hidden="true">→</span>
+      </button>
+      <div class="brand"><img src="/images/logo.png" alt="" class="brand-logo-bg" /><span class="brand-text">Studingo</span></div>
+    </div>
+  </header>
+  <main class="container preview-page">
+    <div class="card-box">
+      <h2>معاينة المواد</h2>
+      <div id="materials-preview" class="admin-tree" style="margin-top:18px;"></div>
+    </div>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
+  <script>
+    (async function () {
+      const container = document.getElementById("materials-preview");
+      document.getElementById("preview-back-btn").addEventListener("click", () => {
+        window.location.href = "index.html?view=admin";
+      });
+      const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      })[character]);
+      const failOnError = (result) => {
+        if (result.error) throw result.error;
+        return result.data;
+      };
+
+      try {
+        const sessionResult = failOnError(await window.STUDINGO_SUPABASE.auth.getSession());
+        if (!sessionResult.session) {
+          window.location.replace("index.html");
+          return;
+        }
+        const profile = failOnError(await window.STUDINGO_SUPABASE
+          .from("profiles")
+          .select("role")
+          .eq("id", sessionResult.session.user.id)
+          .single());
+        if (profile.role !== "admin") {
+          window.location.replace("index.html");
+          return;
+        }
+
+        const results = await Promise.all([
+          window.STUDINGO_SUPABASE.from("education_years").select("*").order("sort_order"),
+          window.STUDINGO_SUPABASE.from("subject_year_links").select("*"),
+          window.STUDINGO_SUPABASE.from("subjects").select("*").order("sort_order"),
+          window.STUDINGO_SUPABASE.from("units").select("*").order("sort_order"),
+          window.STUDINGO_SUPABASE.from("lessons").select("*").order("sort_order"),
+          window.STUDINGO_SUPABASE.rpc("studingo_admin_exercises"),
+        ]);
+        const [years, links, subjects, units, lessons, exercises] = results.map(failOnError);
+        const renderExercises = (lesson) => exercises
+          .filter((exercise) => exercise.lesson_id === lesson.id)
+          .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0))
+          .map((exercise) => `
+            <details>
+              <summary><span>${escapeHtml(exercise.prompt)}</span><span class="admin-tree-arrow">»</span></summary>
+              <div class="admin-tree-content">${escapeHtml(exercise.correct_answer)}</div>
+            </details>
+          `).join("") || `<div class="empty-state">لا توجد أسئلة في هذا الدرس.</div>`;
+        const renderLessons = (unit) => lessons
+          .filter((lesson) => lesson.unit_id === unit.id)
+          .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0))
+          .map((lesson) => `
+            <details>
+              <summary><span>${escapeHtml(lesson.title)}</span><span class="admin-tree-arrow">»</span></summary>
+              <div class="admin-tree-content"><div class="admin-tree">${renderExercises(lesson)}</div></div>
+            </details>
+          `).join("") || `<div class="empty-state">لا توجد دروس في هذه الوحدة.</div>`;
+        const renderUnits = (subject) => units
+          .filter((unit) => unit.subject_id === subject.id)
+          .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0))
+          .map((unit) => `
+            <details>
+              <summary><span>${escapeHtml(unit.title)}</span><span class="admin-tree-arrow">»</span></summary>
+              <div class="admin-tree-content"><div class="admin-tree">${renderLessons(unit)}</div></div>
+            </details>
+          `).join("") || `<div class="empty-state">لا توجد وحدات في هذه المادة.</div>`;
+        const renderSubjects = (year) => subjects
+          .filter((subject) => links.some((link) => link.year_id === year.id && link.subject_id === subject.id))
+          .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0))
+          .map((subject) => `
+            <details>
+              <summary><span>${escapeHtml(subject.title)}</span><span class="admin-tree-arrow">»</span></summary>
+              <div class="admin-tree-content"><div class="admin-tree">${renderUnits(subject)}</div></div>
+            </details>
+          `).join("") || `<div class="empty-state">لا توجد مواد مرتبطة بهذه السنة.</div>`;
+        const assignedSubjectIds = new Set(links.map((link) => link.subject_id));
+        const unassignedSubjects = subjects.filter((subject) => !assignedSubjectIds.has(subject.id));
+        const yearsHtml = years
+          .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0))
+          .map((year) => `
+            <details>
+              <summary><span>${escapeHtml(year.title)}</span><span class="admin-tree-arrow">»</span></summary>
+              <div class="admin-tree-content"><div class="admin-tree">${renderSubjects(year)}</div></div>
+            </details>
+          `).join("");
+        const unassignedHtml = unassignedSubjects.length
+          ? `<details><summary><span>مواد غير مرتبطة بسنة</span><span class="admin-tree-arrow">»</span></summary><div class="admin-tree-content"><div class="admin-tree">${unassignedSubjects.map((subject) => `<details><summary><span>${escapeHtml(subject.title)}</span><span class="admin-tree-arrow">»</span></summary><div class="admin-tree-content">${renderUnits(subject)}</div></details>`).join("")}</div></div></details>`
+          : "";
+        container.innerHTML = yearsHtml + unassignedHtml || `<div class="empty-state">لا توجد مواد متاحة للمعاينة.</div>`;
+      } catch (error) {
+        container.innerHTML = `<div class="empty-state">${escapeHtml(error.message)}</div>`;
+      }
+    })();
+  </script>
+</body>
+</html>
