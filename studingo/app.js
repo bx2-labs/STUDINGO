@@ -1034,6 +1034,7 @@
   function resetYearForm() {
     el("admin-year-form").reset();
     el("adm-year-id").value = "";
+    el("adm-year-select").value = "";
     el("adm-year-cancel-edit").classList.add("hidden");
     el("admin-year-form").querySelector("h3").textContent = "إضافة سنة تعليمية";
     el("admin-year-form").querySelector('button[type="submit"]').textContent = "إضافة السنة التعليمية";
@@ -1052,6 +1053,26 @@
 
   function getSelectedYearSubjects() {
     return Array.from(el("adm-year-subjects").querySelectorAll('input[type="checkbox"]:checked')).map((input) => input.value);
+  }
+
+  function populateYearOptions(selectedId = "") {
+    el("adm-year-select").innerHTML = `<option value="">إنشاء سنة تعليمية جديدة</option>` +
+      db.years.map((year) => `<option value="${escapeHtml(year.id)}">${escapeHtml(year.title)}</option>`).join("");
+    el("adm-subj-year").innerHTML = `<option value="">بدون سنة تعليمية</option>` +
+      db.years.map((year) => `<option value="${escapeHtml(year.id)}">${escapeHtml(year.title)}</option>`).join("");
+    if (selectedId) el("adm-year-select").value = selectedId;
+  }
+
+  function loadYearForEditing(yearId) {
+    const year = db.years.find((item) => item.id === yearId);
+    if (!year) return;
+    el("adm-year-id").value = year.id;
+    el("adm-year-select").value = year.id;
+    el("adm-year-title").value = year.title;
+    renderYearSubjectChoices(db.subjects.filter((subject) => (subject.yearIds || []).includes(year.id)).map((subject) => subject.id));
+    el("adm-year-cancel-edit").classList.remove("hidden");
+    el("admin-year-form").querySelector("h3").textContent = "تعديل سنة تعليمية";
+    el("admin-year-form").querySelector('button[type="submit"]').textContent = "حفظ التعديلات";
   }
 
   function populateAdminSubjectOptions() {
@@ -1191,6 +1212,7 @@
     if (currentUser.role !== "admin") return;
     el("adm-daily-limit").value = db.settings?.dailyChallengeLimit || 5;
     renderYearSubjectChoices();
+    populateYearOptions();
     populateAdminSubjectOptions();
     el("adm-lesson-unit").innerHTML = `<option value="" selected disabled>اختر الوحدة</option>`;
     el("adm-ex-unit").innerHTML = `<option value="" selected disabled>اختر الوحدة</option>`;
@@ -1212,12 +1234,7 @@
       btn.addEventListener("click", () => {
         const year = db.years.find((item) => item.id === btn.dataset.editYear);
         if (!year) return;
-        el("adm-year-id").value = year.id;
-        el("adm-year-title").value = year.title;
-        renderYearSubjectChoices(db.subjects.filter((subject) => (subject.yearIds || []).includes(year.id)).map((subject) => subject.id));
-        el("adm-year-cancel-edit").classList.remove("hidden");
-        el("admin-year-form").querySelector("h3").textContent = "تعديل السنة التعليمية";
-        el("admin-year-form").querySelector('button[type="submit"]').textContent = "حفظ التعديلات";
+        loadYearForEditing(year.id);
         el("admin-year-form").scrollIntoView({ behavior: "smooth", block: "start" });
       });
     });
@@ -1436,7 +1453,14 @@
   el("admin-year-form").addEventListener("submit", (e) => {
     e.preventDefault();
     let yearId = el("adm-year-id").value;
-    const yearData = { title: el("adm-year-title").value.trim() };
+    const title = el("adm-year-title").value.trim();
+    if (!title) return;
+    const duplicate = db.years.find((item) => item.id !== yearId && item.title.trim().toLocaleLowerCase() === title.toLocaleLowerCase());
+    if (duplicate) {
+      showAlert("اسم السنة التعليمية مستخدم مسبقًا.");
+      return;
+    }
+    const yearData = { title };
     const selectedSubjectIds = getSelectedYearSubjects();
     const year = yearId && db.years.find((item) => item.id === yearId);
     if (year) Object.assign(year, yearData);
@@ -1456,19 +1480,28 @@
     renderPath();
   });
 
+  el("adm-year-select").addEventListener("change", () => {
+    const yearId = el("adm-year-select").value;
+    if (yearId) loadYearForEditing(yearId);
+    else resetYearForm();
+  });
+
   el("adm-year-cancel-edit").addEventListener("click", resetYearForm);
 
   el("admin-subject-form").addEventListener("submit", (e) => {
     e.preventDefault();
+    const yearId = el("adm-subj-year").value;
     db.subjects.push({
       id: `subj-${Date.now()}`,
       title: el("adm-subj-title").value.trim(),
       description: el("adm-subj-desc").value.trim(),
       status: "published",
+      yearIds: yearId ? [yearId] : [],
     });
     saveDb(db);
     el("adm-subj-title").value = "";
     el("adm-subj-desc").value = "";
+    el("adm-subj-year").value = "";
     loadAdminContent();
     renderSubjects();
   });

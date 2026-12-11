@@ -794,6 +794,94 @@ body {
   text-decoration: none;
   font-weight: 800;
 }
+.preview-layout {
+  display: grid;
+  gap: 18px;
+}
+.preview-selectors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  padding: 18px;
+  border: 2px solid var(--duo-border);
+  border-radius: 16px;
+  background: var(--duo-bg);
+}
+.preview-selectors label {
+  display: grid;
+  gap: 8px;
+  font-weight: 800;
+}
+.preview-section {
+  padding: 18px;
+  border: 2px solid var(--duo-border);
+  border-radius: 16px;
+  background: var(--duo-white);
+}
+.preview-year {
+  border-color: var(--duo-green);
+  border-bottom: 5px solid var(--duo-green-dark);
+  background: var(--duo-green);
+  color: var(--duo-white);
+}
+.preview-subject {
+  border-color: var(--duo-blue);
+  border-bottom-width: 4px;
+}
+.preview-unit {
+  background: #f9fcff;
+}
+.preview-lesson {
+  background: var(--duo-white);
+}
+.preview-question {
+  padding: 16px;
+  border: 2px solid var(--duo-border);
+  border-radius: 14px;
+  background: var(--duo-white);
+}
+.preview-item-heading {
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+.preview-item-heading h1,
+.preview-item-heading h2,
+.preview-item-heading h3,
+.preview-item-heading h4 {
+  line-height: 1.45;
+}
+.preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.preview-actions .btn-outline:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.preview-edit-form {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 2px solid var(--duo-border);
+  border-radius: 14px;
+  background: var(--duo-bg);
+}
+.preview-edit-form label {
+  font-weight: 800;
+}
+.preview-edit-form textarea {
+  resize: vertical;
+}
+.preview-children {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+}
+.preview-selected-subject {
+  display: grid;
+}
 .admin-checkbox-list {
   display: grid;
   gap: 8px;
@@ -1199,6 +1287,24 @@ body {
 }
 
 @media (max-width: 700px) {
+  .preview-page {
+    padding-inline: 10px;
+  }
+  .preview-page .card-box {
+    padding: 14px;
+  }
+  .preview-selectors {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px;
+  }
+  .preview-section,
+  .preview-question {
+    padding: 14px;
+  }
+  .preview-actions .btn-outline {
+    flex: 1 1 130px;
+    min-height: 42px;
+  }
   #admin-view .card-box {
     padding: 14px;
     border-radius: 14px;

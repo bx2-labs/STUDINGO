@@ -175,6 +175,9 @@
         <div class="admin-forms">
           <form id="admin-year-form" class="stack-form">
             <h3>إضافة سنة تعليمية</h3>
+            <select id="adm-year-select" class="duo-input">
+              <option value="">إنشاء سنة تعليمية جديدة</option>
+            </select>
             <input id="adm-year-title" class="duo-input" placeholder="اسم السنة التعليمية مثل INFO 2" required />
             <div id="adm-year-subjects" class="admin-checkbox-list"></div>
             <input id="adm-year-id" type="hidden" />
@@ -186,6 +189,9 @@
             <h3>إضافة مادة جديدة</h3>
             <input id="adm-subj-title" class="duo-input" placeholder="اسم المادة" required />
             <input id="adm-subj-desc" class="duo-input" placeholder="وصف مختصر" />
+            <select id="adm-subj-year" class="duo-input">
+              <option value="">بدون سنة تعليمية</option>
+            </select>
             <button type="submit" class="btn-duo">إضافة المادة</button>
           </form>
 
