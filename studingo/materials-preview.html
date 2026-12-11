@@ -104,7 +104,7 @@
         ]);
         const [years, links, subjects, units, lessons, exercises] = results.map(failOnError);
         let selectedYearId = years[0]?.id || "";
-        let selectedSubjectId = "";
+        let expandedSubjectId = "";
 
         const sortItems = (items) => [...items].sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
         const moveItem = async (table, items, item, direction) => {
@@ -151,13 +151,6 @@
           <article class="preview-item preview-question">
             <div class="preview-item-heading"><strong>${escapeHtml(exercise.prompt)}</strong></div>
             ${actionButtons("exercise", exercise, siblings, exercise.prompt)}
-            <div class="preview-edit-form hidden" data-edit-form="exercise" data-id="${escapeHtml(exercise.id)}">
-              <label>نص السؤال</label>
-              <textarea class="duo-input" rows="3" aria-label="نص السؤال">${escapeHtml(exercise.prompt)}</textarea>
-              <label>الإجابة الصحيحة</label>
-              <input class="duo-input" value="${escapeHtml(exercise.correct_answer)}" aria-label="الإجابة الصحيحة" />
-              <button class="btn-duo" data-save-exercise="${escapeHtml(exercise.id)}" type="button">حفظ التعديل</button>
-            </div>
           </article>
         `;
         const renderLesson = (lesson, siblings) => {
@@ -182,11 +175,15 @@
         };
         const renderSubject = (subject, siblings) => {
           const subjectUnits = sortItems(units.filter((unit) => unit.subject_id === subject.id));
+          const isExpanded = expandedSubjectId === subject.id;
           return `
-            <section class="preview-section preview-subject">
-              <div class="preview-item-heading"><h2>${escapeHtml(subject.title)}</h2></div>
+            <section class="preview-section preview-subject ${isExpanded ? "expanded" : ""}">
+              <button class="preview-subject-toggle" type="button" data-toggle-subject="${escapeHtml(subject.id)}" aria-expanded="${isExpanded}">
+                <span>${escapeHtml(subject.title)}</span>
+                <span class="preview-subject-arrow" aria-hidden="true">⌄</span>
+              </button>
               ${actionButtons("subject", subject, siblings, subject.title)}
-              <div class="preview-children">${subjectUnits.map((unit) => renderUnit(unit, subjectUnits)).join("") || `<div class="empty-state">لا توجد وحدات في هذه المادة.</div>`}</div>
+              <div class="preview-children ${isExpanded ? "" : "hidden"}">${subjectUnits.map((unit) => renderUnit(unit, subjectUnits)).join("") || `<div class="empty-state">لا توجد وحدات في هذه المادة.</div>`}</div>
             </section>
           `;
         };
@@ -201,37 +198,32 @@
           const availableSubjects = subjects.filter((subject) =>
             links.some((link) => link.year_id === selectedYearId && link.subject_id === subject.id)
           );
-          if (!availableSubjects.some((subject) => subject.id === selectedSubjectId)) {
-            selectedSubjectId = availableSubjects[0]?.id || "";
+          if (!availableSubjects.some((subject) => subject.id === expandedSubjectId)) {
+            expandedSubjectId = "";
           }
           const yearOptions = orderedYears.map((year) =>
             `<option value="${escapeHtml(year.id)}" ${year.id === selectedYearId ? "selected" : ""}>${escapeHtml(year.title)}</option>`
           ).join("");
-          const subjectOptions = availableSubjects.map((subject) =>
-            `<option value="${escapeHtml(subject.id)}" ${subject.id === selectedSubjectId ? "selected" : ""}>${escapeHtml(subject.title)}</option>`
-          ).join("");
           const selectedYear = orderedYears.find((year) => year.id === selectedYearId);
-          const selectedSubject = availableSubjects.find((subject) => subject.id === selectedSubjectId);
           container.innerHTML = `
             <div class="preview-selectors">
               <label>السنة التعليمية
                 <select id="preview-year-select" class="duo-input">${yearOptions}</select>
               </label>
-              <label>المادة
-                <select id="preview-subject-select" class="duo-input">${subjectOptions || `<option value="">لا توجد مواد</option>`}</select>
-              </label>
             </div>
             ${selectedYear ? renderYear(selectedYear, orderedYears) : `<div class="empty-state">لا توجد سنوات تعليمية.</div>`}
-            ${selectedSubject ? `<div class="preview-selected-subject">${renderSubject(selectedSubject, availableSubjects)}</div>` : ""}
+            <div class="preview-subjects">${availableSubjects.map((subject) => renderSubject(subject, availableSubjects)).join("") || `<div class="empty-state">لا توجد مواد لهذه السنة.</div>`}</div>
           `;
           document.getElementById("preview-year-select").addEventListener("change", (event) => {
             selectedYearId = event.target.value;
-            selectedSubjectId = "";
+            expandedSubjectId = "";
             render();
           });
-          document.getElementById("preview-subject-select").addEventListener("change", (event) => {
-            selectedSubjectId = event.target.value;
-            render();
+          container.querySelectorAll("[data-toggle-subject]").forEach((button) => {
+            button.addEventListener("click", () => {
+              expandedSubjectId = expandedSubjectId === button.dataset.toggleSubject ? "" : button.dataset.toggleSubject;
+              render();
+            });
           });
           container.querySelectorAll("[data-edit]").forEach((button) => {
             button.addEventListener("click", () => {
@@ -247,24 +239,6 @@
               const item = collections[type].find((row) => row.id === button.dataset.id);
               const form = container.querySelector(`[data-edit-form="${type}"][data-id="${button.dataset.id}"]`);
               if (item && form) await updateTitle(tables[type], item, form.querySelector("input"));
-            });
-          });
-          container.querySelectorAll("[data-save-exercise]").forEach((button) => {
-            button.addEventListener("click", async () => {
-              const exercise = exercises.find((row) => row.id === button.dataset.saveExercise);
-              const form = container.querySelector(`[data-edit-form="exercise"][data-id="${button.dataset.saveExercise}"]`);
-              if (!exercise || !form) return;
-              const inputs = form.querySelectorAll("input, textarea");
-              const prompt = inputs[0].value.trim();
-              const correctAnswer = inputs[1].value.trim();
-              if (!prompt || !correctAnswer) return;
-              failOnError(await window.STUDINGO_SUPABASE.from("exercises").update({
-                prompt,
-                correct_answer: correctAnswer,
-              }).eq("id", exercise.id));
-              exercise.prompt = prompt;
-              exercise.correct_answer = correctAnswer;
-              render();
             });
           });
           container.querySelectorAll("[data-up], [data-down]").forEach((button) => {
@@ -293,7 +267,12 @@
               if (!item) return;
               await deleteItem(tables[type], collections[type], item, `هل تريد حذف ${labels[type]} «${item.title || item.prompt}»؟`);
               if (type === "year" && item.id === selectedYearId) selectedYearId = years[0]?.id || "";
-              if (type === "subject" && item.id === selectedSubjectId) selectedSubjectId = "";
+              if (type === "subject" && item.id === expandedSubjectId) expandedSubjectId = "";
+            });
+          });
+          container.querySelectorAll('[data-edit="exercise"]').forEach((button) => {
+            button.addEventListener("click", () => {
+              window.location.href = `index.html?view=admin&editExercise=${encodeURIComponent(button.dataset.id)}`;
             });
           });
         };

@@ -202,6 +202,21 @@ test("admin route leads to the authenticated dashboard and logo is served", asyn
   assert.match(pwaScript, /registration\.update\(\)/);
 });
 
+test("materials preview uses flat subject expansion and routes question edits to the full form", () => {
+  const preview = fs.readFileSync(path.join(__dirname, "materials-preview.html"), "utf8");
+  assert.match(preview, /data-toggle-subject/);
+  assert.match(preview, /preview-subjects/);
+  assert.match(preview, /index\.html\?view=admin&editExercise=/);
+  assert.doesNotMatch(preview, /data-save-exercise/);
+  assert.doesNotMatch(preview, /data-edit-form="exercise"/);
+
+  const app = fs.readFileSync(path.join(__dirname, "app.js"), "utf8");
+  assert.match(app, /const editExerciseId/);
+  assert.match(app, /function loadExerciseForEditing/);
+  assert.match(app, /adm-ex-correct-message/);
+  assert.match(app, /adm-ex-wrong-explanation/);
+});
+
 test("signup, google login, plan update, and quiz flow", async () => {
   const email = `test.${Date.now()}@studingo.local`;
   const signup = await req("/api/auth/signup", {

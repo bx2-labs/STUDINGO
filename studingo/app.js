@@ -1,11 +1,14 @@
 (function () {
   const supabase = window.STUDINGO_SUPABASE;
+  const editExerciseId =
+    new URLSearchParams(window.location.search).get("editExercise") || "";
   const adminViewRequested =
     window.STUDINGO_ADMIN_VIEW_REQUESTED === true ||
     new URLSearchParams(window.location.search).get("view") === "admin";
   if (new URLSearchParams(window.location.search).get("view") === "admin") {
     const url = new URL(window.location.href);
     url.searchParams.delete("view");
+    url.searchParams.delete("editExercise");
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
   }
 
@@ -1124,6 +1127,36 @@
     resetChoiceFields();
   }
 
+  function loadExerciseForEditing(exerciseId) {
+    const lesson = db.lessons.find((item) => item.exercises.some((exercise) => exercise.id === exerciseId));
+    const exercise = lesson && lesson.exercises.find((item) => item.id === exerciseId);
+    if (!exercise || !lesson) return;
+    const unit = db.units.find((item) => item.id === lesson.unitId);
+    const subjectId = unit?.subjectId || "";
+    el("adm-ex-id").value = exercise.id;
+    el("adm-ex-subj").value = subjectId;
+    populateAdminUnitOptions(subjectId, lesson.unitId, "exercise");
+    populateAdminLessonOptions(subjectId, lesson.unitId, lesson.id);
+    el("adm-ex-type").value = exercise.type;
+    el("adm-ex-prompt").value = exercise.prompt;
+    el("adm-ex-code-lang").value = exercise.codeLang || "none";
+    el("adm-ex-code").value = exercise.codeSnippet || "";
+    el("adm-code-preview").textContent = exercise.codeSnippet || "";
+    el("admin-code-studio").classList.toggle("hidden", !exercise.codeLang || exercise.codeLang === "none");
+    el("adm-ex-answer").value = String(exercise.correctAnswer ?? "");
+    el("adm-alternate-answers").innerHTML = "";
+    (Array.isArray(exercise.correctAnswers) ? exercise.correctAnswers : []).forEach((answer) => addAlternateAnswerField(answer));
+    el("adm-ex-correct-message").value = exercise.correctMessage || "";
+    el("adm-ex-wrong-explanation").value = exercise.wrongExplanation ?? exercise.explanation ?? "";
+    el("adm-choices-container").innerHTML = "";
+    (exercise.choices || []).forEach((choice) => addChoiceField(choice));
+    if (!exercise.choices || exercise.choices.length === 0) resetChoiceFields();
+    el("adm-ex-cancel-edit").classList.remove("hidden");
+    el("admin-exercise-form").querySelector("h3").textContent = "تعديل السؤال";
+    el("admin-exercise-form").querySelector('button[type="submit"]').textContent = "حفظ التعديل";
+    el("admin-exercise-form").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   function moveOrderedItem(items, itemId, direction) {
     const ordered = [...items].sort((a, b) => (a.order || 0) - (b.order || 0));
     const index = ordered.findIndex((item) => item.id === itemId);
@@ -1300,36 +1333,7 @@
       btn.addEventListener("click", () => startLesson(btn.dataset.previewLesson, true));
     });
     el("admin-content-list").querySelectorAll("[data-edit-exercise]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const exerciseId = btn.dataset.editExercise;
-        const lesson = db.lessons.find((item) => item.exercises.some((exercise) => exercise.id === exerciseId));
-        const exercise = lesson && lesson.exercises.find((item) => item.id === exerciseId);
-        if (!exercise || !lesson) return;
-        const unit = db.units.find((item) => item.id === lesson.unitId);
-        const subjectId = unit?.subjectId || "";
-        el("adm-ex-id").value = exercise.id;
-        el("adm-ex-subj").value = subjectId;
-        populateAdminUnitOptions(subjectId, lesson.unitId, "exercise");
-        populateAdminLessonOptions(subjectId, lesson.unitId, lesson.id);
-        el("adm-ex-type").value = exercise.type;
-        el("adm-ex-prompt").value = exercise.prompt;
-        el("adm-ex-code-lang").value = exercise.codeLang || "none";
-        el("adm-ex-code").value = exercise.codeSnippet || "";
-        el("adm-code-preview").textContent = exercise.codeSnippet || "";
-        el("admin-code-studio").classList.toggle("hidden", !exercise.codeLang || exercise.codeLang === "none");
-        el("adm-ex-answer").value = String(exercise.correctAnswer ?? "");
-        el("adm-alternate-answers").innerHTML = "";
-        (Array.isArray(exercise.correctAnswers) ? exercise.correctAnswers : []).forEach((answer) => addAlternateAnswerField(answer));
-        el("adm-ex-correct-message").value = exercise.correctMessage || "";
-        el("adm-ex-wrong-explanation").value = exercise.wrongExplanation ?? exercise.explanation ?? "";
-        el("adm-choices-container").innerHTML = "";
-        (exercise.choices || []).forEach((choice) => addChoiceField(choice));
-        if (!exercise.choices || exercise.choices.length === 0) resetChoiceFields();
-        el("adm-ex-cancel-edit").classList.remove("hidden");
-        el("admin-exercise-form").querySelector("h3").textContent = "تعديل السؤال";
-        el("admin-exercise-form").querySelector('button[type="submit"]').textContent = "حفظ التعديل";
-        el("admin-exercise-form").scrollIntoView({ behavior: "smooth", block: "start" });
-      });
+      btn.addEventListener("click", () => loadExerciseForEditing(btn.dataset.editExercise));
     });
     el("admin-content-list").querySelectorAll("[data-toggle-lesson]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1683,6 +1687,7 @@
     renderHeader();
     if (adminViewRequested && currentUser.role === "admin") {
       loadAdminContent();
+      if (editExerciseId) loadExerciseForEditing(editExerciseId);
       switchTab("admin");
       return;
     }
