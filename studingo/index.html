@@ -170,6 +170,15 @@
       <div class="card-box">
         <h2>لوحة إدارة المشرفين</h2>
         <div class="admin-forms">
+          <form id="admin-year-form" class="stack-form">
+            <h3>إضافة سنة تعليمية</h3>
+            <input id="adm-year-title" class="duo-input" placeholder="اسم السنة التعليمية مثل INFO 2" required />
+            <div id="adm-year-subjects" class="admin-checkbox-list"></div>
+            <input id="adm-year-id" type="hidden" />
+            <button id="adm-year-cancel-edit" type="button" class="btn-outline hidden">إلغاء التعديل</button>
+            <button type="submit" class="btn-duo">إضافة السنة التعليمية</button>
+          </form>
+
           <form id="admin-subject-form" class="stack-form">
             <h3>إضافة مادة جديدة</h3>
             <input id="adm-subj-title" class="duo-input" placeholder="اسم المادة" required />
@@ -189,14 +198,27 @@
 
           <form id="admin-lesson-form" class="stack-form">
             <h3>إضافة درس لوحدة</h3>
-            <select id="adm-lesson-unit" class="duo-input"></select>
+            <select id="adm-lesson-subj" class="duo-input" required>
+              <option value="" selected disabled>اختر المادة أولًا</option>
+            </select>
+            <select id="adm-lesson-unit" class="duo-input" required>
+              <option value="" selected disabled>اختر الوحدة</option>
+            </select>
             <input id="adm-lesson-title" class="duo-input" placeholder="عنوان الدرس" required />
             <button type="submit" class="btn-duo">إضافة الدرس</button>
           </form>
 
           <form id="admin-exercise-form" class="stack-form">
             <h3>إضافة سؤال لدرس</h3>
-            <select id="adm-ex-lesson" class="duo-input"></select>
+            <select id="adm-ex-subj" class="duo-input" required>
+              <option value="" selected disabled>اختر المادة أولًا</option>
+            </select>
+            <select id="adm-ex-unit" class="duo-input" required>
+              <option value="" selected disabled>اختر الوحدة</option>
+            </select>
+            <select id="adm-ex-lesson" class="duo-input" required>
+              <option value="" selected disabled>اختر الدرس</option>
+            </select>
             <select id="adm-ex-type" class="duo-input">
               <option value="mcq">اختيار من متعدد</option>
               <option value="true_false">صح / خطأ</option>
@@ -252,6 +274,8 @@
           <form id="admin-popup-form" class="stack-form">
             <input id="adm-pop-title" class="duo-input" placeholder="عنوان الإشعار المنبثق" required />
             <input id="adm-pop-body" class="duo-input" placeholder="نص الإشعار للمستخدمين" required />
+            <input id="adm-pop-id" type="hidden" />
+            <button id="adm-pop-cancel-edit" type="button" class="btn-outline hidden">إلغاء التعديل</button>
             <button type="submit" class="btn-duo btn-blue">نشر إشعار منبثق</button>
           </form>
           <div id="admin-popups-list" style="margin-top:12px;"></div>

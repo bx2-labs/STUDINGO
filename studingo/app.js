@@ -54,7 +54,7 @@
     };
   }
 
-  let db = { settings: { dailyChallengeLimit: 5 }, users: [], subjects: [], units: [], lessons: [], progress: {}, popups: [] };
+  let db = { settings: { dailyChallengeLimit: 5 }, users: [], years: [], subjects: [], units: [], lessons: [], progress: {}, popups: [] };
   let remoteSnapshot = null;
   let saveQueue = Promise.resolve();
   let currentUser = null;
@@ -73,6 +73,7 @@
   const el = (id) => document.getElementById(id);
 
   async function loadRemoteData(authUser) {
+    const dailyState = failOnError(await supabase.rpc("studingo_sync_daily_state"));
     const results = await Promise.all([
       supabase.from("profiles").select("*").eq("id", authUser.id).single(),
       supabase.from("leaderboard_profiles").select("*").order("xp", { ascending: false }),
@@ -84,8 +85,10 @@
       supabase.from("popups").select("*").order("created_at", { ascending: false }),
       supabase.from("popup_reads").select("popup_id").eq("user_id", authUser.id),
       supabase.from("app_settings").select("*").eq("id", "global").maybeSingle(),
+      supabase.from("education_years").select("*").order("sort_order"),
+      supabase.from("subject_year_links").select("*"),
     ]);
-    const [profile, leaderboard, subjects, units, lessons, publicExercises, progressRows, popups, popupReads, settings] = results.map(failOnError);
+    const [profile, leaderboard, subjects, units, lessons, publicExercises, progressRows, popups, popupReads, settings, years, subjectYearLinks] = results.map(failOnError);
 
     const seenPopupIds = popupReads.map((read) => read.popup_id);
     db.users = leaderboard.map((row) => ({
@@ -112,6 +115,12 @@
       description: subject.description,
       status: subject.status,
       order: subject.sort_order,
+      yearIds: subjectYearLinks.filter((link) => link.subject_id === subject.id).map((link) => link.year_id),
+    }));
+    db.years = years.map((year) => ({
+      id: year.id,
+      title: year.title,
+      order: year.sort_order,
     }));
     db.units = units.map((unit) => ({
       id: unit.id,
@@ -157,7 +166,15 @@
       isActive: popup.is_active,
     }));
     db.settings.dailyChallengeLimit = settings ? settings.daily_challenge_limit : 5;
+    currentUser.streak = dailyState.streak;
+    currentUser.hearts = dailyState.hearts;
+    currentUser.dailyChallengesDone = dailyState.daily_challenges_done;
+    currentUser.lastActiveDate = dailyState.last_active_date;
     remoteSnapshot = clone(db);
+  }
+
+  function toYearRow(year) {
+    return { id: year.id, title: year.title, sort_order: year.order || 0 };
   }
 
   function toSubjectRow(subject) {
@@ -188,6 +205,12 @@
       explanation: exercise.wrongExplanation ?? exercise.explanation ?? "",
       sort_order: exercise.order || index,
     })));
+  }
+
+  function toSubjectYearRows(subjects) {
+    return subjects.flatMap((subject) =>
+      (subject.yearIds || []).map((yearId) => ({ subject_id: subject.id, year_id: yearId }))
+    );
   }
 
   async function removeMissingRows(table, key, before, after) {
@@ -222,12 +245,27 @@
     await removeMissingRows("lessons", "id", previous.lessons.map(toLessonRow), next.lessons.map(toLessonRow));
     await removeMissingRows("units", "id", previous.units.map(toUnitRow), next.units.map(toUnitRow));
     await removeMissingRows("subjects", "id", previous.subjects.map(toSubjectRow), next.subjects.map(toSubjectRow));
+    await removeMissingRows("education_years", "id", previous.years.map(toYearRow), next.years.map(toYearRow));
 
     if (currentUser.role === "admin") {
+      await upsertChangedRows("education_years", previous.years, next.years, toYearRow);
       await upsertChangedRows("subjects", previous.subjects, next.subjects, toSubjectRow);
       await upsertChangedRows("units", previous.units, next.units, toUnitRow);
       await upsertChangedRows("lessons", previous.lessons, next.lessons, toLessonRow);
       await upsertChangedRows("exercises", toExerciseRows(previous.lessons), toExerciseRows(next.lessons), (row) => row);
+
+      const previousLinks = new Map(previous.subjects.map((subject) => [
+        subject.id,
+        [...(subject.yearIds || [])].sort().join("|"),
+      ]));
+      const changedSubjectIds = next.subjects
+        .filter((subject) => previousLinks.get(subject.id) !== [...(subject.yearIds || [])].sort().join("|"))
+        .map((subject) => subject.id);
+      if (changedSubjectIds.length) {
+        failOnError(await supabase.from("subject_year_links").delete().in("subject_id", changedSubjectIds));
+        const rows = toSubjectYearRows(next.subjects.filter((subject) => changedSubjectIds.includes(subject.id)));
+        if (rows.length) failOnError(await supabase.from("subject_year_links").upsert(rows, { onConflict: "subject_id,year_id" }));
+      }
 
       const popupRow = (popup) => ({ id: popup.id, title: popup.title, body: popup.body, is_active: popup.isActive, created_by: currentUser.id });
       await removeMissingRows("popups", "id", previous.popups, next.popups);
@@ -604,14 +642,13 @@
       return;
     }
 
-    let html = "";
-    for (const subj of activeSubjects) {
-      const units = db.units.filter((u) => u.subjectId === subj.id && u.status === "published");
-      html += `
+    const renderSubject = (subject) => {
+      const units = db.units.filter((unit) => unit.subjectId === subject.id && unit.status === "published");
+      let html = `
         <details class="subject-accordion">
           <summary class="unit-banner">
-            <h1>${subj.title}</h1>
-            <span class="subject-accordion-arrow" aria-hidden="true">«</span>
+            <h1>${escapeHtml(subject.title)}</h1>
+            <span class="subject-accordion-arrow" aria-hidden="true">»</span>
           </summary>
           <div class="subject-units">
       `;
@@ -621,8 +658,8 @@
         for (const unit of units) {
           const lessons = db.lessons.filter((l) => l.unitId === unit.id && l.status === "published");
           html += `
-            <div class="unit-divider"><span>${unit.title}</span></div>
-            ${unit.subtitle ? `<p class="unit-subtitle">${unit.subtitle}</p>` : ""}
+            <div class="unit-divider"><span>${escapeHtml(unit.title)}</span></div>
+            ${unit.subtitle ? `<p class="unit-subtitle">${escapeHtml(unit.subtitle)}</p>` : ""}
             <div class="path-list" style="margin-bottom:28px;">
           `;
           if (lessons.length === 0) {
@@ -646,8 +683,8 @@
               const statusLabel = status === "completed" ? "مكتمل" : status === "current" ? "الدرس الحالي" : "مقفل";
               html += `
                 <div class="lesson-node-wrap">
-                  <button class="lesson-node ${status}" data-lesson-id="${lesson.id}" aria-label="الدرس ${escapeHtml(lesson.title)} - ${statusLabel}" ${status === "locked" ? "disabled" : ""}>${icon}${completeBadge}</button>
-                  <span class="lesson-label">${idx + 1}. ${lesson.title}</span>
+                  <button class="lesson-node ${status}" data-lesson-id="${escapeHtml(lesson.id)}" aria-label="الدرس ${escapeHtml(lesson.title)} - ${statusLabel}" ${status === "locked" ? "disabled" : ""}>${icon}${completeBadge}</button>
+                  <span class="lesson-label">${idx + 1}. ${escapeHtml(lesson.title)}</span>
                 </div>
               `;
             });
@@ -659,6 +696,26 @@
           </div>
         </details>
       `;
+      return html;
+    };
+
+    let html = "";
+    for (const year of db.years) {
+      const subjects = activeSubjects.filter((subject) => (subject.yearIds || []).includes(year.id));
+      if (!subjects.length) continue;
+      html += `
+        <details class="year-accordion">
+          <summary class="unit-banner">
+            <h1>${escapeHtml(year.title)}</h1>
+            <span class="subject-accordion-arrow" aria-hidden="true">»</span>
+          </summary>
+          <div class="year-subjects">${subjects.map(renderSubject).join("")}</div>
+        </details>
+      `;
+    }
+    const unassignedSubjects = activeSubjects.filter((subject) => !(subject.yearIds || []).length);
+    if (unassignedSubjects.length) {
+      html += `<details class="year-accordion"><summary class="unit-banner"><h1>مواد غير مرتبطة بسنة</h1><span class="subject-accordion-arrow" aria-hidden="true">»</span></summary><div class="year-subjects">${unassignedSubjects.map(renderSubject).join("")}</div></details>`;
     }
     container.innerHTML = html;
     container.querySelectorAll(".lesson-node:not(:disabled)").forEach((btn) => {
@@ -682,17 +739,24 @@
       list.innerHTML = `<div class="empty-state">لا توجد مواد متاحة حاليًا.</div>`;
       return;
     }
-    list.innerHTML = published
-      .map((s) => {
-        const selected = (currentUser.selectedSubjectIds || []).includes(s.id);
-        return `
-          <button class="choice-card ${selected ? "selected" : ""}" data-subj="${s.id}">
-            <div>${s.title}</div>
-            <div class="muted" style="margin:4px 0 0;font-size:0.85rem;">${s.description}</div>
-          </button>
-        `;
-      })
-      .join("");
+    const renderSubjectChoice = (subject) => {
+      const selected = (currentUser.selectedSubjectIds || []).includes(subject.id);
+      return `
+        <button class="choice-card ${selected ? "selected" : ""}" data-subj="${escapeHtml(subject.id)}">
+          <div>${escapeHtml(subject.title)}</div>
+          <div class="muted" style="margin:4px 0 0;font-size:0.85rem;">${escapeHtml(subject.description)}</div>
+        </button>
+      `;
+    };
+    const yearHtml = db.years.map((year) => {
+      const subjects = published.filter((subject) => (subject.yearIds || []).includes(year.id));
+      if (!subjects.length) return "";
+      return `<details class="year-accordion"><summary class="unit-banner"><h1>${escapeHtml(year.title)}</h1><span class="subject-accordion-arrow" aria-hidden="true">»</span></summary><div class="year-subjects choices-grid">${subjects.map(renderSubjectChoice).join("")}</div></details>`;
+    }).join("");
+    const unassignedSubjects = published.filter((subject) => !(subject.yearIds || []).length);
+    list.innerHTML = yearHtml + (unassignedSubjects.length
+      ? `<details class="year-accordion"><summary class="unit-banner"><h1>مواد غير مرتبطة بسنة</h1><span class="subject-accordion-arrow" aria-hidden="true">»</span></summary><div class="year-subjects choices-grid">${unassignedSubjects.map(renderSubjectChoice).join("")}</div></details>`
+      : "");
 
     list.querySelectorAll("[data-subj]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -708,8 +772,18 @@
     });
   }
 
-  function startLesson(lessonId, preview = false) {
+  async function startLesson(lessonId, preview = false) {
     if (!preview) {
+      try {
+        const dailyState = failOnError(await supabase.rpc("studingo_sync_daily_state"));
+        currentUser.streak = dailyState.streak;
+        currentUser.hearts = dailyState.hearts;
+        currentUser.dailyChallengesDone = dailyState.daily_challenges_done;
+        currentUser.lastActiveDate = dailyState.last_active_date;
+        renderHeader();
+      } catch (error) {
+        return showAlert(`تعذر تحديث الحالة اليومية: ${error.message}`);
+      }
       const limit = db.settings?.dailyChallengeLimit || 5;
       const doneToday = currentUser.lastActiveDate === todayStr() ? currentUser.dailyChallengesDone || 0 : 0;
       if (doneToday >= limit) {
@@ -947,78 +1021,193 @@
   });
 
   // Admin
+  function resetYearForm() {
+    el("admin-year-form").reset();
+    el("adm-year-id").value = "";
+    el("adm-year-cancel-edit").classList.add("hidden");
+    el("admin-year-form").querySelector("h3").textContent = "إضافة سنة تعليمية";
+    el("admin-year-form").querySelector('button[type="submit"]').textContent = "إضافة السنة التعليمية";
+  }
+
+  function renderYearSubjectChoices(selectedIds = []) {
+    el("adm-year-subjects").innerHTML = db.subjects.length
+      ? db.subjects.map((subject) => `
+        <label>
+          <input type="checkbox" value="${escapeHtml(subject.id)}" ${selectedIds.includes(subject.id) ? "checked" : ""} />
+          <span>${escapeHtml(subject.title)}</span>
+        </label>
+      `).join("")
+      : `<div class="muted">لا توجد مواد متاحة للربط.</div>`;
+  }
+
+  function getSelectedYearSubjects() {
+    return Array.from(el("adm-year-subjects").querySelectorAll('input[type="checkbox"]:checked')).map((input) => input.value);
+  }
+
+  function populateAdminSubjectOptions() {
+    const options = db.subjects.map((subject) => `<option value="${escapeHtml(subject.id)}">${escapeHtml(subject.title)}</option>`).join("");
+    el("adm-unit-subj").innerHTML = `<option value="" selected disabled>اختر المادة</option>${options}`;
+    el("adm-lesson-subj").innerHTML = `<option value="" selected disabled>اختر المادة أولًا</option>${options}`;
+    el("adm-ex-subj").innerHTML = `<option value="" selected disabled>اختر المادة أولًا</option>${options}`;
+  }
+
+  function populateAdminUnitOptions(subjectId, selectedId = "", target = "lesson") {
+    const select = el(target === "lesson" ? "adm-lesson-unit" : "adm-ex-unit");
+    const units = db.units.filter((unit) => unit.subjectId === subjectId);
+    select.innerHTML = `<option value="" selected disabled>اختر الوحدة</option>` +
+      units.map((unit) => `<option value="${escapeHtml(unit.id)}">${escapeHtml(unit.title)}</option>`).join("");
+    if (selectedId && units.some((unit) => unit.id === selectedId)) select.value = selectedId;
+  }
+
+  function populateAdminLessonOptions(subjectId, unitId, selectedId = "") {
+    const lessons = db.lessons.filter((lesson) => {
+      const unit = db.units.find((item) => item.id === lesson.unitId);
+      return unit && unit.subjectId === subjectId && lesson.unitId === unitId;
+    });
+    el("adm-ex-lesson").innerHTML = `<option value="" selected disabled>اختر الدرس</option>` +
+      lessons.map((lesson) => `<option value="${escapeHtml(lesson.id)}">${escapeHtml(lesson.title)}</option>`).join("");
+    if (selectedId && lessons.some((lesson) => lesson.id === selectedId)) el("adm-ex-lesson").value = selectedId;
+  }
+
+  function resetLessonForm() {
+    el("admin-lesson-form").reset();
+    populateAdminSubjectOptions();
+    el("adm-lesson-unit").innerHTML = `<option value="" selected disabled>اختر الوحدة</option>`;
+  }
+
+  function resetExerciseForm() {
+    el("admin-exercise-form").reset();
+    el("adm-ex-id").value = "";
+    el("adm-alternate-answers").innerHTML = "";
+    el("adm-ex-correct-message").value = "";
+    el("adm-ex-wrong-explanation").value = "";
+    el("adm-ex-code-lang").value = "none";
+    el("admin-code-studio").classList.add("hidden");
+    el("adm-code-preview").textContent = "";
+    el("adm-ex-cancel-edit").classList.add("hidden");
+    el("admin-exercise-form").querySelector("h3").textContent = "إضافة سؤال لدرس";
+    el("admin-exercise-form").querySelector('button[type="submit"]').textContent = "إضافة السؤال";
+    populateAdminSubjectOptions();
+    el("adm-ex-unit").innerHTML = `<option value="" selected disabled>اختر الوحدة</option>`;
+    el("adm-ex-lesson").innerHTML = `<option value="" selected disabled>اختر الدرس</option>`;
+    resetChoiceFields();
+  }
+
+  function renderAdminHierarchy() {
+    const subjectControls = (subject) => `
+      <div class="admin-tree-actions">
+        <button class="btn-outline" data-toggle-subj="${escapeHtml(subject.id)}">${subject.status === "published" ? "مسودة" : "نشر"}</button>
+        <button class="btn-outline" data-del-subj="${escapeHtml(subject.id)}">حذف</button>
+      </div>`;
+    const unitControls = (unit) => `
+      <div class="admin-tree-actions">
+        <button class="btn-outline" data-edit-unit="${escapeHtml(unit.id)}">تعديل</button>
+        <button class="btn-outline" data-del-unit="${escapeHtml(unit.id)}">حذف</button>
+      </div>`;
+    const lessonControls = (lesson) => `
+      <div class="admin-tree-actions">
+        <button class="btn-outline" data-preview-lesson="${escapeHtml(lesson.id)}">معاينة</button>
+        <button class="btn-outline" data-toggle-lesson="${escapeHtml(lesson.id)}">${lesson.status === "published" ? "مسودة" : "نشر"}</button>
+        <button class="btn-outline" data-del-lesson="${escapeHtml(lesson.id)}">حذف</button>
+      </div>`;
+    const renderExercises = (lesson) => lesson.exercises.map((exercise) => `
+      <details>
+        <summary><span>${escapeHtml(exercise.prompt)}</span><span class="admin-tree-arrow">»</span></summary>
+        <div class="admin-tree-content"><button class="btn-outline" data-edit-exercise="${escapeHtml(exercise.id)}">تعديل السؤال</button></div>
+      </details>
+    `).join("") || `<div class="empty-state">لا توجد أسئلة في هذا الدرس.</div>`;
+    const renderLessons = (unit) => db.lessons.filter((lesson) => lesson.unitId === unit.id).map((lesson) => `
+      <details>
+        <summary><span>${escapeHtml(lesson.title)} — ${lesson.exercises.length} سؤال</span><span class="admin-tree-arrow">»</span></summary>
+        <div class="admin-tree-content">${lessonControls(lesson)}<div class="admin-tree">${renderExercises(lesson)}</div></div>
+      </details>
+    `).join("") || `<div class="empty-state">لا توجد دروس في هذه الوحدة.</div>`;
+    const renderUnits = (subject) => db.units.filter((unit) => unit.subjectId === subject.id).map((unit) => `
+      <details>
+        <summary><span>${escapeHtml(unit.title)}</span><span class="admin-tree-arrow">»</span></summary>
+        <div class="admin-tree-content">${unitControls(unit)}<div class="admin-tree">${renderLessons(unit)}</div></div>
+      </details>
+    `).join("") || `<div class="empty-state">لا توجد وحدات في هذه المادة.</div>`;
+    const renderSubjects = (year) => db.subjects.filter((subject) => (subject.yearIds || []).includes(year.id)).map((subject) => `
+      <details>
+        <summary><span>${escapeHtml(subject.title)} — ${subject.status === "published" ? "منشور" : "مسودة"}</span><span class="admin-tree-arrow">»</span></summary>
+        <div class="admin-tree-content">${subjectControls(subject)}<div class="admin-tree">${renderUnits(subject)}</div></div>
+      </details>
+    `).join("") || `<div class="empty-state">لا توجد مواد مرتبطة بهذه السنة.</div>`;
+    const yearsHtml = db.years.map((year) => `
+      <details>
+        <summary><span>${escapeHtml(year.title)}</span><span class="admin-tree-arrow">»</span></summary>
+        <div class="admin-tree-content">
+          <div class="admin-tree-actions">
+            <button class="btn-outline" data-edit-year="${escapeHtml(year.id)}">تعديل</button>
+            <button class="btn-outline" data-del-year="${escapeHtml(year.id)}">حذف</button>
+          </div>
+          <div class="admin-tree">${renderSubjects(year)}</div>
+        </div>
+      </details>
+    `).join("") || `<div class="empty-state">لا توجد سنوات تعليمية بعد.</div>`;
+    const unassignedSubjects = db.subjects.filter((subject) => !(subject.yearIds || []).length);
+    const unassignedHtml = unassignedSubjects.length
+      ? `<details><summary><span>مواد غير مرتبطة بسنة</span><span class="admin-tree-arrow">»</span></summary><div class="admin-tree-content">${unassignedSubjects.map((subject) => `<details><summary><span>${escapeHtml(subject.title)}</span><span class="admin-tree-arrow">»</span></summary><div class="admin-tree-content">${subjectControls(subject)}<div class="admin-tree">${renderUnits(subject)}</div></div></details>`).join("")}</div></details>`
+      : "";
+    el("admin-content-list").innerHTML = `<h3>السنوات والمواد والوحدات والدروس والأسئلة</h3><div class="admin-tree">${yearsHtml}${unassignedHtml}</div>`;
+    el("admin-units-list").innerHTML = "";
+    el("admin-lessons-list").innerHTML = "";
+  }
+
   function loadAdminContent() {
     if (currentUser.role !== "admin") return;
     el("adm-daily-limit").value = db.settings?.dailyChallengeLimit || 5;
-    el("adm-unit-subj").innerHTML = db.subjects.map((s) => `<option value="${s.id}">${s.title}</option>`).join("");
-    el("adm-lesson-unit").innerHTML = db.units.map((u) => `<option value="${u.id}">${u.title}</option>`).join("");
-    el("adm-ex-lesson").innerHTML = db.lessons.map((l) => `<option value="${l.id}">${l.title}</option>`).join("");
+    renderYearSubjectChoices();
+    populateAdminSubjectOptions();
+    el("adm-lesson-unit").innerHTML = `<option value="" selected disabled>اختر الوحدة</option>`;
+    el("adm-ex-unit").innerHTML = `<option value="" selected disabled>اختر الوحدة</option>`;
+    el("adm-ex-lesson").innerHTML = `<option value="" selected disabled>اختر الدرس</option>`;
+    renderAdminHierarchy();
 
-    el("admin-content-list").innerHTML = `<h3>المواد</h3>` + db.subjects
-      .map(
-        (s) => `
-        <div class="admin-item">
-          <div><strong>${s.title}</strong> (${s.status === "published" ? "منشور" : "مسودة"})</div>
-          <div style="display:flex;gap:6px;">
-            <button class="btn-outline" data-toggle-subj="${s.id}">${s.status === "published" ? "مسودة" : "نشر"}</button>
-            <button class="btn-outline" data-del-subj="${s.id}">حذف</button>
-          </div>
-        </div>`
-      )
-      .join("");
-
-    el("admin-units-list").innerHTML = `<h3>الوحدات</h3>` + (db.units.length
-      ? db.units.map((unit) => `
-        <div class="admin-item">
-          <div>
-            <strong>${escapeHtml(unit.title)}</strong>
-            <span> — ${escapeHtml(db.subjects.find((subject) => subject.id === unit.subjectId)?.title || "بدون مادة")}</span>
-          </div>
-          <div style="display:flex;gap:6px;">
-            <button class="btn-outline" data-edit-unit="${escapeHtml(unit.id)}">تعديل</button>
-            <button class="btn-outline" data-del-unit="${escapeHtml(unit.id)}">حذف</button>
-          </div>
+    el("admin-popups-list").innerHTML = (db.popups || []).map((popup) => `
+      <div class="admin-item">
+        <div><strong>${escapeHtml(popup.title)}</strong> — ${popup.isActive ? "مفعّل" : "متوقف"}</div>
+        <div class="admin-tree-actions">
+          <button class="btn-outline" data-toggle-pop="${escapeHtml(popup.id)}">${popup.isActive ? "إيقاف" : "تفعيل"}</button>
+          <button class="btn-outline" data-edit-pop="${escapeHtml(popup.id)}">تعديل</button>
+          <button class="btn-outline" data-del-pop="${escapeHtml(popup.id)}">حذف</button>
         </div>
-      `).join("")
-      : `<div class="empty-state">لا توجد وحدات بعد.</div>`);
+      </div>
+    `).join("");
 
-    el("admin-lessons-list").innerHTML = `<h3>الدروس والتحديات (مسودة / معاينة / نشر)</h3>` + db.lessons
-      .map(
-        (l) => `
-        <div class="admin-item">
-          <div><strong>${l.title}</strong> (${l.exercises.length} سؤال) — ${l.status === "published" ? "منشور" : "مسودة"}</div>
-          <div style="display:flex;gap:6px;">
-            <button class="btn-outline" data-preview-lesson="${l.id}">معاينة</button>
-            <button class="btn-outline" data-toggle-lesson="${l.id}">${l.status === "published" ? "مسودة" : "نشر"}</button>
-            <button class="btn-outline" data-del-lesson="${l.id}">حذف</button>
-          </div>
-          <div style="width:100%;margin-top:8px;">
-            ${l.exercises.map((exercise) => `
-              <div class="admin-item">
-                <span>${escapeHtml(exercise.prompt)}</span>
-                <button class="btn-outline" data-edit-exercise="${escapeHtml(exercise.id)}">تعديل السؤال</button>
-              </div>
-            `).join("")}
-          </div>
-        </div>`
-      )
-      .join("");
-
-    el("admin-popups-list").innerHTML = (db.popups || [])
-      .map(
-        (p) => `
-        <div class="admin-item">
-          <div><strong>${p.title}</strong> — ${p.isActive ? "مفعّل" : "متوقف"}</div>
-          <button class="btn-outline" data-toggle-pop="${p.id}">${p.isActive ? "إيقاف" : "تفعيل"}</button>
-        </div>`
-      )
-      .join("");
-
-    el("admin-units-list").querySelectorAll("[data-edit-unit]").forEach((btn) => {
+    el("admin-content-list").querySelectorAll("[data-edit-year]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const year = db.years.find((item) => item.id === btn.dataset.editYear);
+        if (!year) return;
+        el("adm-year-id").value = year.id;
+        el("adm-year-title").value = year.title;
+        renderYearSubjectChoices(db.subjects.filter((subject) => (subject.yearIds || []).includes(year.id)).map((subject) => subject.id));
+        el("adm-year-cancel-edit").classList.remove("hidden");
+        el("admin-year-form").querySelector("h3").textContent = "تعديل السنة التعليمية";
+        el("admin-year-form").querySelector('button[type="submit"]').textContent = "حفظ التعديلات";
+        el("admin-year-form").scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+    el("admin-content-list").querySelectorAll("[data-del-year]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const year = db.years.find((item) => item.id === btn.dataset.delYear);
+        if (!year || !await confirmDeletion(`هل تريد حذف السنة التعليمية «${year.title}»؟`)) return;
+        db.years = db.years.filter((item) => item.id !== year.id);
+        db.subjects.forEach((subject) => {
+          subject.yearIds = (subject.yearIds || []).filter((yearId) => yearId !== year.id);
+        });
+        if (el("adm-year-id").value === year.id) resetYearForm();
+        saveDb(db);
+        loadAdminContent();
+        renderSubjects();
+        renderPath();
+      });
+    });
+    el("admin-content-list").querySelectorAll("[data-edit-unit]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const unit = db.units.find((item) => item.id === btn.dataset.editUnit);
         if (!unit) return;
-
         el("adm-unit-id").value = unit.id;
         el("adm-unit-subj").value = unit.subjectId;
         el("adm-unit-title").value = unit.title;
@@ -1029,18 +1218,16 @@
         el("admin-unit-form").scrollIntoView({ behavior: "smooth", block: "start" });
       });
     });
-    el("admin-units-list").querySelectorAll("[data-del-unit]").forEach((btn) => {
+    el("admin-content-list").querySelectorAll("[data-del-unit]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const unit = db.units.find((item) => item.id === btn.dataset.delUnit);
         if (!unit) return;
-
         const lessons = db.lessons.filter((lesson) => lesson.unitId === unit.id);
         const exerciseCount = lessons.reduce((count, lesson) => count + (lesson.exercises || []).length, 0);
         const warning = lessons.length
           ? `سيؤدي حذف الوحدة «${unit.title}» إلى حذف ${lessons.length} درس و${exerciseCount} سؤال تابع لها. هل تريد المتابعة؟`
           : `هل تريد حذف الوحدة «${unit.title}»؟`;
         if (!await confirmDeletion(warning)) return;
-
         db.units = db.units.filter((item) => item.id !== unit.id);
         db.lessons = db.lessons.filter((lesson) => lesson.unitId !== unit.id);
         if (el("adm-unit-id").value === unit.id) resetUnitForm();
@@ -1049,19 +1236,21 @@
         renderPath();
       });
     });
-
-    el("admin-lessons-list").querySelectorAll("[data-preview-lesson]").forEach((btn) => {
+    el("admin-content-list").querySelectorAll("[data-preview-lesson]").forEach((btn) => {
       btn.addEventListener("click", () => startLesson(btn.dataset.previewLesson, true));
     });
-    el("admin-lessons-list").querySelectorAll("[data-edit-exercise]").forEach((btn) => {
+    el("admin-content-list").querySelectorAll("[data-edit-exercise]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const exerciseId = btn.dataset.editExercise;
         const lesson = db.lessons.find((item) => item.exercises.some((exercise) => exercise.id === exerciseId));
         const exercise = lesson && lesson.exercises.find((item) => item.id === exerciseId);
         if (!exercise || !lesson) return;
-
+        const unit = db.units.find((item) => item.id === lesson.unitId);
+        const subjectId = unit?.subjectId || "";
         el("adm-ex-id").value = exercise.id;
-        el("adm-ex-lesson").value = lesson.id;
+        el("adm-ex-subj").value = subjectId;
+        populateAdminUnitOptions(subjectId, lesson.unitId, "exercise");
+        populateAdminLessonOptions(subjectId, lesson.unitId, lesson.id);
         el("adm-ex-type").value = exercise.type;
         el("adm-ex-prompt").value = exercise.prompt;
         el("adm-ex-code-lang").value = exercise.codeLang || "none";
@@ -1070,8 +1259,7 @@
         el("admin-code-studio").classList.toggle("hidden", !exercise.codeLang || exercise.codeLang === "none");
         el("adm-ex-answer").value = String(exercise.correctAnswer ?? "");
         el("adm-alternate-answers").innerHTML = "";
-        (Array.isArray(exercise.correctAnswers) ? exercise.correctAnswers : [])
-          .forEach((answer) => addAlternateAnswerField(answer));
+        (Array.isArray(exercise.correctAnswers) ? exercise.correctAnswers : []).forEach((answer) => addAlternateAnswerField(answer));
         el("adm-ex-correct-message").value = exercise.correctMessage || "";
         el("adm-ex-wrong-explanation").value = exercise.wrongExplanation ?? exercise.explanation ?? "";
         el("adm-choices-container").innerHTML = "";
@@ -1083,18 +1271,17 @@
         el("admin-exercise-form").scrollIntoView({ behavior: "smooth", block: "start" });
       });
     });
-    el("admin-lessons-list").querySelectorAll("[data-toggle-lesson]").forEach((btn) => {
+    el("admin-content-list").querySelectorAll("[data-toggle-lesson]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const l = db.lessons.find((x) => x.id === btn.dataset.toggleLesson);
-        if (l) {
-          l.status = l.status === "published" ? "draft" : "published";
-          saveDb(db);
-          loadAdminContent();
-          renderPath();
-        }
+        const lesson = db.lessons.find((item) => item.id === btn.dataset.toggleLesson);
+        if (!lesson) return;
+        lesson.status = lesson.status === "published" ? "draft" : "published";
+        saveDb(db);
+        loadAdminContent();
+        renderPath();
       });
     });
-    el("admin-lessons-list").querySelectorAll("[data-del-lesson]").forEach((btn) => {
+    el("admin-content-list").querySelectorAll("[data-del-lesson]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const lesson = db.lessons.find((item) => item.id === btn.dataset.delLesson);
         if (!lesson || !await confirmDeletion(`هل تريد حذف الدرس «${lesson.title}»؟`)) return;
@@ -1106,14 +1293,13 @@
     });
     el("admin-content-list").querySelectorAll("[data-toggle-subj]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const s = db.subjects.find((x) => x.id === btn.dataset.toggleSubj);
-        if (s) {
-          s.status = s.status === "published" ? "draft" : "published";
-          saveDb(db);
-          loadAdminContent();
-          renderPath();
-          renderSubjects();
-        }
+        const subject = db.subjects.find((item) => item.id === btn.dataset.toggleSubj);
+        if (!subject) return;
+        subject.status = subject.status === "published" ? "draft" : "published";
+        saveDb(db);
+        loadAdminContent();
+        renderPath();
+        renderSubjects();
       });
     });
     el("admin-content-list").querySelectorAll("[data-del-subj]").forEach((btn) => {
@@ -1129,12 +1315,33 @@
     });
     el("admin-popups-list").querySelectorAll("[data-toggle-pop]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const p = db.popups.find((x) => x.id === btn.dataset.togglePop);
-        if (p) {
-          p.isActive = !p.isActive;
-          saveDb(db);
-          loadAdminContent();
-        }
+        const popup = db.popups.find((item) => item.id === btn.dataset.togglePop);
+        if (!popup) return;
+        popup.isActive = !popup.isActive;
+        saveDb(db);
+        loadAdminContent();
+      });
+    });
+    el("admin-popups-list").querySelectorAll("[data-edit-pop]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const popup = db.popups.find((item) => item.id === btn.dataset.editPop);
+        if (!popup) return;
+        el("adm-pop-id").value = popup.id;
+        el("adm-pop-title").value = popup.title;
+        el("adm-pop-body").value = popup.body;
+        el("adm-pop-cancel-edit").classList.remove("hidden");
+        el("admin-popup-form").querySelector('button[type="submit"]').textContent = "حفظ التعديلات";
+        el("admin-popup-form").scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+    el("admin-popups-list").querySelectorAll("[data-del-pop]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const popup = db.popups.find((item) => item.id === btn.dataset.delPop);
+        if (!popup || !await confirmDeletion(`هل تريد حذف الإشعار المنبثق «${popup.title}»؟`)) return;
+        db.popups = db.popups.filter((item) => item.id !== popup.id);
+        if (el("adm-pop-id").value === popup.id) resetPopupForm();
+        saveDb(db);
+        loadAdminContent();
       });
     });
   }
@@ -1147,20 +1354,55 @@
     });
   });
 
+  function resetPopupForm() {
+    el("admin-popup-form").reset();
+    el("adm-pop-id").value = "";
+    el("adm-pop-cancel-edit").classList.add("hidden");
+    el("admin-popup-form").querySelector('button[type="submit"]').textContent = "نشر إشعار منبثق";
+  }
+
+  el("adm-pop-cancel-edit").addEventListener("click", resetPopupForm);
+
   el("admin-popup-form").addEventListener("submit", (e) => {
     e.preventDefault();
     if (!db.popups) db.popups = [];
-    db.popups.unshift({
-      id: `pop-${Date.now()}`,
+    const popupId = el("adm-pop-id").value;
+    const popupData = {
       title: el("adm-pop-title").value.trim(),
       body: el("adm-pop-body").value.trim(),
-      isActive: true,
-    });
+    };
+    const popup = popupId && db.popups.find((item) => item.id === popupId);
+    if (popup) Object.assign(popup, popupData);
+    else db.popups.unshift({ id: `pop-${Date.now()}`, ...popupData, isActive: true });
     saveDb(db);
-    el("adm-pop-title").value = "";
-    el("adm-pop-body").value = "";
+    resetPopupForm();
     loadAdminContent();
   });
+
+  el("admin-year-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    let yearId = el("adm-year-id").value;
+    const yearData = { title: el("adm-year-title").value.trim() };
+    const selectedSubjectIds = getSelectedYearSubjects();
+    const year = yearId && db.years.find((item) => item.id === yearId);
+    if (year) Object.assign(year, yearData);
+    else {
+      yearId = `year-${Date.now()}`;
+      db.years.push({ id: yearId, ...yearData, order: db.years.length + 1 });
+    }
+    db.subjects.forEach((subject) => {
+      const linked = (subject.yearIds || []).includes(yearId);
+      if (selectedSubjectIds.includes(subject.id) && !linked) subject.yearIds = [...(subject.yearIds || []), yearId];
+      if (!selectedSubjectIds.includes(subject.id) && linked) subject.yearIds = (subject.yearIds || []).filter((id) => id !== yearId);
+    });
+    saveDb(db);
+    resetYearForm();
+    loadAdminContent();
+    renderSubjects();
+    renderPath();
+  });
+
+  el("adm-year-cancel-edit").addEventListener("click", resetYearForm);
 
   el("admin-subject-form").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -1212,6 +1454,19 @@
     renderPath();
   });
 
+  el("adm-lesson-subj").addEventListener("change", () => {
+    populateAdminUnitOptions(el("adm-lesson-subj").value, "", "lesson");
+  });
+
+  el("adm-ex-subj").addEventListener("change", () => {
+    populateAdminUnitOptions(el("adm-ex-subj").value, "", "exercise");
+    el("adm-ex-lesson").innerHTML = `<option value="" selected disabled>اختر الدرس</option>`;
+  });
+
+  el("adm-ex-unit").addEventListener("change", () => {
+    populateAdminLessonOptions(el("adm-ex-subj").value, el("adm-ex-unit").value);
+  });
+
   el("admin-lesson-form").addEventListener("submit", (e) => {
     e.preventDefault();
     db.lessons.push({
@@ -1222,7 +1477,7 @@
       exercises: [],
     });
     saveDb(db);
-    el("adm-lesson-title").value = "";
+    resetLessonForm();
     loadAdminContent();
     renderPath();
   });
@@ -1269,21 +1524,6 @@
       if (await confirmDeletion("هل تريد حذف هذه الصياغة البديلة؟")) row.remove();
     });
     el("adm-alternate-answers").appendChild(row);
-  }
-
-  function resetExerciseForm() {
-    el("admin-exercise-form").reset();
-    el("adm-ex-id").value = "";
-    el("adm-alternate-answers").innerHTML = "";
-    el("adm-ex-correct-message").value = "";
-    el("adm-ex-wrong-explanation").value = "";
-    el("adm-ex-code-lang").value = "none";
-    el("admin-code-studio").classList.add("hidden");
-    el("adm-code-preview").textContent = "";
-    el("adm-ex-cancel-edit").classList.add("hidden");
-    el("admin-exercise-form").querySelector("h3").textContent = "إضافة سؤال لدرس";
-    el("admin-exercise-form").querySelector('button[type="submit"]').textContent = "إضافة السؤال";
-    resetChoiceFields();
   }
 
   el("adm-add-choice-btn").addEventListener("click", () => addChoiceField());
@@ -1430,7 +1670,7 @@
       activeTab = null;
       tabHistory.length = 0;
       remoteSnapshot = null;
-      db = { settings: { dailyChallengeLimit: 5 }, users: [], subjects: [], units: [], lessons: [], progress: {}, popups: [] };
+      db = { settings: { dailyChallengeLimit: 5 }, users: [], years: [], subjects: [], units: [], lessons: [], progress: {}, popups: [] };
       renderHeader();
     } catch (error) {
       showAlert(`تعذر تسجيل الخروج: ${error.message}`);
