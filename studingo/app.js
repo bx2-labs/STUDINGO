@@ -107,7 +107,11 @@
     else db.users[ownIndex] = currentUser;
     let exercises = publicExercises;
     if (currentUser.role === "admin") {
-      exercises = failOnError(await supabase.rpc("studingo_admin_exercises"));
+      try {
+        exercises = failOnError(await supabase.rpc("studingo_admin_exercises"));
+      } catch {
+        exercises = publicExercises;
+      }
     }
 
     db.subjects = subjects.map((subject) => ({
