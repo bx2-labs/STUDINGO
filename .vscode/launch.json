@@ -7,8 +7,9 @@
         {
             "type": "chrome",
             "request": "launch",
-            "name": "Open index.html",
-            "file": "c:\\Users\\Win10\\Desktop\\studentgram\\studingo\\index.html"
+            "name": "Open index.html in Brave",
+            "url": "file:///c:/Users/Win10/Desktop/studentgram/studingo/index.html",
+            "runtimeExecutable": "C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe"
         }
     ]
 }

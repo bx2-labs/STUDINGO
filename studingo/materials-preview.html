@@ -16,6 +16,15 @@
     </div>
   </header>
   <main class="container preview-page">
+    <div id="pending-approvals-section" class="card-box hidden" style="margin-bottom:18px;">
+      <h2>المنشورات والطلبات المعلقة</h2>
+      <div id="pending-approvals-list" style="margin-top:12px;"></div>
+    </div>
+    <div id="super-admin-panel" class="card-box hidden" style="margin-bottom:18px;">
+      <h2>إدارة المشرفين والصلاحيات</h2>
+      <div id="super-admin-list" style="margin-top:12px;"></div>
+      <div id="super-admin-matrix"></div>
+    </div>
     <div class="card-box">
       <h2>معاينة المواد</h2>
       <div id="materials-preview" class="preview-layout" style="margin-top:18px;"></div>
@@ -33,6 +42,7 @@
   </div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
+  <script src="admin-permissions.js"></script>
   <script>
     (async function () {
       const container = document.getElementById("materials-preview");
@@ -94,6 +104,9 @@
           return;
         }
 
+        const superRes = await window.STUDINGO_SUPABASE.rpc("is_super_admin");
+        const isSuperAdmin = Boolean(!superRes.error && superRes.data);
+
         const results = await Promise.all([
           window.STUDINGO_SUPABASE.from("education_years").select("*").order("sort_order"),
           window.STUDINGO_SUPABASE.from("subject_year_links").select("*"),
@@ -105,6 +118,160 @@
         const [years, links, subjects, units, lessons, exercises] = results.map(failOnError);
         let selectedYearId = years[0]?.id || "";
         let selectedSubjectId = "";
+
+        if (isSuperAdmin) {
+          const pendingSec = document.getElementById("pending-approvals-section");
+          const pendingList = document.getElementById("pending-approvals-list");
+          const superPanel = document.getElementById("super-admin-panel");
+          const superList = document.getElementById("super-admin-list");
+          pendingSec.classList.remove("hidden");
+          superPanel.classList.remove("hidden");
+
+          const renderPending = () => {
+            const hasPending =
+              years.some((y) => y.approval_status === "pending") ||
+              subjects.some((s) => s.approval_status === "pending") ||
+              units.some((u) => u.approval_status === "pending") ||
+              lessons.some((l) => l.approval_status === "pending") ||
+              exercises.some((e) => e.approval_status === "pending");
+
+            if (!hasPending) {
+              pendingList.innerHTML = `<div class="empty-state">لا توجد طلبات معلقة حاليًا.</div>`;
+              return;
+            }
+
+            const badge = (table, id, status) => status !== "pending" ? "" : `
+              <span style="display:inline-flex;gap:6px;margin-right:8px;">
+                <button class="btn-outline" data-approve="${table}" data-id="${escapeHtml(id)}">قبول ونشر</button>
+                <button class="btn-outline" data-reject="${table}" data-id="${escapeHtml(id)}">رفض</button>
+              </span>`;
+
+            const renderExTree = (lessonId) => exercises
+              .filter((e) => e.lesson_id === lessonId && e.approval_status === "pending")
+              .map((e) => `<div class="admin-item" style="margin-right:16px;"><span>❓ ${escapeHtml(e.prompt)}</span>${badge("exercises", e.id, e.approval_status)}</div>`)
+              .join("");
+
+            const renderLessonTree = (unitId) => lessons
+              .filter((l) => l.unit_id === unitId && (l.approval_status === "pending" || exercises.some((e) => e.lesson_id === l.id && e.approval_status === "pending")))
+              .map((l) => `
+                <details style="margin:6px 16px 6px 0;" open>
+                  <summary style="cursor:pointer;font-weight:700;">📘 ${escapeHtml(l.title)} ${badge("lessons", l.id, l.approval_status)}</summary>
+                  ${renderExTree(l.id)}
+                </details>`)
+              .join("");
+
+            const renderUnitTree = (subjectId) => units
+              .filter((u) => u.subject_id === subjectId && (u.approval_status === "pending" || lessons.some((l) => l.unit_id === u.id && (l.approval_status === "pending" || exercises.some((e) => e.lesson_id === l.id && e.approval_status === "pending")))))
+              .map((u) => `
+                <details style="margin:6px 16px 6px 0;" open>
+                  <summary style="cursor:pointer;font-weight:700;">📂 ${escapeHtml(u.title)} ${badge("units", u.id, u.approval_status)}</summary>
+                  ${renderLessonTree(u.id)}
+                </details>`)
+              .join("");
+
+            const renderSubjectTree = (subjectIds) => subjects
+              .filter((s) => subjectIds.includes(s.id) && (s.approval_status === "pending" || renderUnitTree(s.id) !== ""))
+              .map((s) => `
+                <details style="margin:6px 16px 6px 0;" open>
+                  <summary style="cursor:pointer;font-weight:700;">📚 ${escapeHtml(s.title)} ${badge("subjects", s.id, s.approval_status)}</summary>
+                  ${renderUnitTree(s.id)}
+                </details>`)
+              .join("");
+
+            const yearHtml = years.map((y) => {
+              const linkedSubjIds = links.filter((lk) => lk.year_id === y.id).map((lk) => lk.subject_id);
+              const subHtml = renderSubjectTree(linkedSubjIds);
+              if (y.approval_status !== "pending" && !subHtml) return "";
+              return `
+                <details class="card-box" style="margin-bottom:10px;padding:12px;" open>
+                  <summary style="cursor:pointer;font-weight:800;">🎓 ${escapeHtml(y.title)} ${badge("education_years", y.id, y.approval_status)}</summary>
+                  ${subHtml}
+                </details>`;
+            }).join("");
+
+            const allLinkedIds = new Set(links.map((lk) => lk.subject_id));
+            const unlinkedHtml = renderSubjectTree(subjects.filter((s) => !allLinkedIds.has(s.id)).map((s) => s.id));
+            pendingList.innerHTML = yearHtml + unlinkedHtml;
+
+            const allItems = [...years, ...subjects, ...units, ...lessons, ...exercises];
+            pendingList.querySelectorAll("[data-approve]").forEach((btn) => {
+              btn.onclick = async () => {
+                const table = btn.dataset.approve;
+                const id = btn.dataset.id;
+                const patch = (table === "subjects" || table === "units" || table === "lessons")
+                  ? { approval_status: "approved", status: "published" }
+                  : { approval_status: "approved" };
+                failOnError(await window.STUDINGO_SUPABASE.from(table).update(patch).eq("id", id));
+                const found = allItems.find((x) => x.id === id);
+                if (found) found.approval_status = "approved";
+                renderPending();
+              };
+            });
+            pendingList.querySelectorAll("[data-reject]").forEach((btn) => {
+              btn.onclick = async () => {
+                const table = btn.dataset.reject;
+                const id = btn.dataset.id;
+                failOnError(await window.STUDINGO_SUPABASE.from(table).delete().eq("id", id));
+                const listMap = { education_years: years, subjects, units, lessons, exercises };
+                const arr = listMap[table];
+                if (arr) {
+                  const idx = arr.findIndex((x) => x.id === id);
+                  if (idx >= 0) arr.splice(idx, 1);
+                }
+                renderPending();
+                render();
+              };
+            });
+          };
+          renderPending();
+
+          const regularAdminsRes = failOnError(await window.STUDINGO_SUPABASE.rpc("studingo_list_regular_admins"));
+          const nonSuperAdmins = (regularAdminsRes || []).map((r) => ({
+            user_id: r.user_id,
+            name: r.name || r.email,
+            email: r.email,
+            granular_permissions: (r.granular_permissions && Object.keys(r.granular_permissions).length > 0)
+              ? r.granular_permissions
+              : window.STUDINGO_ADMIN_PERMS.defaultPermissions(),
+          }));
+          const matrixContainer = document.getElementById("super-admin-matrix");
+          superList.innerHTML = nonSuperAdmins.length === 0
+            ? `<div class="empty-state">لا يوجد مشرفون عاديون حاليًا.</div>`
+            : nonSuperAdmins.map((r) => `
+              <div class="admin-item">
+                <button type="button" class="btn-outline" data-select-admin="${escapeHtml(r.user_id)}">
+                  ${escapeHtml(r.email)} — تعديل الصلاحيات
+                </button>
+              </div>`).join("");
+          superList.querySelectorAll("[data-select-admin]").forEach((btn) => {
+            btn.onclick = () => {
+              const target = nonSuperAdmins.find((x) => x.user_id === btn.dataset.selectAdmin);
+              if (!target) return;
+              window.STUDINGO_ADMIN_PERMS.renderPermissionsMatrix(
+                matrixContainer,
+                target,
+                target.granular_permissions,
+                async (uid, updatedPerms) => {
+                  const anyCreate = Object.values(updatedPerms).some((v) => v.create);
+                  const anyEdit = Object.values(updatedPerms).some((v) => v.edit);
+                  const anyDelete = Object.values(updatedPerms).some((v) => v.delete);
+                  failOnError(await window.STUDINGO_SUPABASE
+                    .from("admin_roles")
+                    .upsert({
+                      user_id: uid,
+                      is_super_admin: false,
+                      can_create: anyCreate,
+                      can_edit: anyEdit,
+                      can_delete: anyDelete,
+                      granular_permissions: updatedPerms,
+                    }, { onConflict: "user_id" }));
+                  target.granular_permissions = updatedPerms;
+                  matrixContainer.innerHTML = "";
+                }
+              );
+            };
+          });
+        }
 
         const sortItems = (items) => [...items].sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
         const moveItem = async (table, items, item, direction) => {
@@ -124,8 +291,12 @@
         const updateTitle = async (table, item, input) => {
           const title = input.value.trim();
           if (!title) return;
-          failOnError(await window.STUDINGO_SUPABASE.from(table).update({ title }).eq("id", item.id));
+          const payload = isSuperAdmin
+            ? { title }
+            : { title, approval_status: "pending", submitted_by: sessionResult.session.user.id };
+          failOnError(await window.STUDINGO_SUPABASE.from(table).update(payload).eq("id", item.id));
           item.title = title;
+          if (!isSuperAdmin) item.approval_status = "pending";
           render();
         };
         const deleteItem = async (table, items, item, message) => {
